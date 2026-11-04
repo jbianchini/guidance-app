@@ -1,0 +1,11 @@
+# GuideLocal — Worker de Percepción (Python)
+# En Hito 0 e Hito 1 el servicio se ejecuta únicamente con la biblioteca estándar de Python (>=3.9)
+# para garantizar arranque reproducible sin instalar modelos pesados antes de tiempo.
+#
+# Dependencias previstas para Hito 2 (Percepción ligera) e Hito 4 (Voz):
+# opencv-python-headless>=4.10.0.84
+# numpy>=1.26.0
+# onnxruntime-gpu>=1.19.0
+# torch>=2.4.0
+# transformers>=4.46.0
+# faster-whisper>=1.0.3

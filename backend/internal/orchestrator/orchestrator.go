@@ -1,0 +1,482 @@
+package orchestrator
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"guidelocal/backend/internal/ollama"
+	"guidelocal/backend/internal/perception"
+	"guidelocal/backend/internal/policy"
+	"guidelocal/backend/internal/session"
+	"guidelocal/backend/internal/store"
+)
+
+// WSMessage represents a real-time message sent to subscribed WebSocket clients (SPEC.md section 8).
+type WSMessage struct {
+	Type      string      `json:"type"` // "status", "observation", "assistant_delta", "assistant_final", "error"
+	SessionID string      `json:"session_id"`
+	Timestamp time.Time   `json:"timestamp"`
+	Payload   interface{} `json:"payload"`
+}
+
+// Subscriber receives asynchronous session updates.
+type Subscriber chan WSMessage
+
+// AskRequest represents a user question or "Analizar ahora" action.
+type AskRequest struct {
+	Question    string
+	AnalyzeNow  bool
+	InlineJPEG  []byte
+	CapturedAt  time.Time
+}
+
+// AskResponse returns the assistant reply, updated telemetry, and any suggested step.
+type AskResponse struct {
+	UserMessage      *session.ConversationMessage `json:"user_message,omitempty"`
+	AssistantMessage session.ConversationMessage  `json:"assistant_message"`
+	ModelRun         session.ModelRun             `json:"model_run"`
+	SuggestedStep    *session.TaskStep            `json:"suggested_step,omitempty"`
+	FrameID          string                       `json:"frame_id,omitempty"`
+	VisualUncertain  bool                         `json:"visual_uncertain"`
+	Telemetry        session.SessionTelemetry     `json:"telemetry"`
+}
+
+// Orchestrator coordinates SQLite persistence, RAM ring buffer, policy, Ollama VLM, and Python perception.
+type Orchestrator struct {
+	store      *store.SQLiteStore
+	frames     *store.FrameRingBuffer
+	policy     *policy.Engine
+	ollama     *ollama.Client
+	perception *perception.Client
+
+	subMu       sync.RWMutex
+	subscribers map[string]map[Subscriber]struct{}
+}
+
+func New(
+	st *store.SQLiteStore,
+	fb *store.FrameRingBuffer,
+	pol *policy.Engine,
+	ol *ollama.Client,
+	pc *perception.Client,
+) *Orchestrator {
+	return &Orchestrator{
+		store:       st,
+		frames:      fb,
+		policy:      pol,
+		ollama:      ol,
+		perception:  pc,
+		subscribers: make(map[string]map[Subscriber]struct{}),
+	}
+}
+
+func (o *Orchestrator) Subscribe(sessionID string) Subscriber {
+	ch := make(Subscriber, 32)
+	o.subMu.Lock()
+	defer o.subMu.Unlock()
+	if _, ok := o.subscribers[sessionID]; !ok {
+		o.subscribers[sessionID] = make(map[Subscriber]struct{})
+	}
+	o.subscribers[sessionID][ch] = struct{}{}
+	return ch
+}
+
+func (o *Orchestrator) Unsubscribe(sessionID string, ch Subscriber) {
+	o.subMu.Lock()
+	defer o.subMu.Unlock()
+	if subs, ok := o.subscribers[sessionID]; ok {
+		delete(subs, ch)
+		close(ch)
+	}
+}
+
+func (o *Orchestrator) broadcast(sessionID, msgType string, payload interface{}) {
+	msg := WSMessage{
+		Type:      msgType,
+		SessionID: sessionID,
+		Timestamp: time.Now().UTC(),
+		Payload:   payload,
+	}
+	o.subMu.RLock()
+	defer o.subMu.RUnlock()
+	for ch := range o.subscribers[sessionID] {
+		select {
+		case ch <- msg:
+		default:
+			// Drop if slow consumer
+		}
+	}
+}
+
+func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, initialSteps []string) (session.SessionDetail, error) {
+	goal = strings.TrimSpace(goal)
+	if goal == "" {
+		goal = "Sesión de asistencia visual general"
+	}
+	if mode == "" {
+		mode = session.ModeOnDemand
+	}
+	if !session.ValidMode(mode) {
+		return session.SessionDetail{}, fmt.Errorf("modo de sesión inválido: %s", mode)
+	}
+
+	sess, err := o.store.CreateSession(goal, mode)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+
+	if len(initialSteps) == 0 {
+		initialSteps = []string{
+			"Mostrar el área de trabajo o componente ante la cámara",
+			"Verificar identificación de piezas y orientación con el asistente",
+		}
+	}
+	for _, title := range initialSteps {
+		if strings.TrimSpace(title) != "" {
+			_, _ = o.store.AddStep(sess.ID, strings.TrimSpace(title), session.StepSourceUser, session.StepPending)
+		}
+	}
+
+	_, _ = o.store.AddMessage(
+		sess.ID,
+		"system",
+		fmt.Sprintf("Sesión iniciada con objetivo: «%s» (modo: %s). Ningún cuadro se guarda en disco automáticamente.", sess.Goal, sess.Mode),
+		"",
+		"",
+	)
+
+	return o.GetSessionDetail(sess.ID)
+}
+
+func (o *Orchestrator) ListSessions(limit int) ([]session.Session, error) {
+	return o.store.ListSessions(limit)
+}
+
+func (o *Orchestrator) GetSessionDetail(sessionID string) (session.SessionDetail, error) {
+	sess, err := o.store.GetSession(sessionID)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+	steps, err := o.store.ListSteps(sessionID)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+	msgs, err := o.store.ListMessages(sessionID)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+	obs, err := o.store.ListObservations(sessionID, 25, 0)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+	runs, err := o.store.ListModelRuns(sessionID)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+	fbStats := o.frames.Stats(sessionID)
+	tel, err := o.store.ComputeTelemetry(sessionID, o.policy.IsVLMActive(sessionID), fbStats)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+
+	return session.SessionDetail{
+		Session:      sess,
+		Steps:        steps,
+		Messages:     msgs,
+		Observations: obs,
+		ModelRuns:    runs,
+		Telemetry:    tel,
+	}, nil
+}
+
+func (o *Orchestrator) UpdateSession(sessionID string, goal *string, mode *session.SessionMode, status *session.SessionStatus) (session.SessionDetail, error) {
+	if mode != nil && !session.ValidMode(*mode) {
+		return session.SessionDetail{}, fmt.Errorf("modo de sesión inválido: %s", *mode)
+	}
+	sess, err := o.store.UpdateSession(sessionID, goal, mode, status)
+	if err != nil {
+		return session.SessionDetail{}, err
+	}
+
+	o.broadcast(sessionID, "status", map[string]interface{}{
+		"state":  "idle",
+		"mode":   sess.Mode,
+		"status": sess.Status,
+		"goal":   sess.Goal,
+	})
+	return o.GetSessionDetail(sessionID)
+}
+
+func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
+	sess, err := o.store.GetSession(sessionID)
+	if err != nil {
+		return store.MemoryFrame{}, session.FrameBufferStats{}, err
+	}
+	if err := o.policy.CanAcceptFrame(sess.Mode); err != nil {
+		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
+	}
+
+	frame, err := o.frames.Push(sessionID, jpegData, capturedAt)
+	if err != nil {
+		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
+	}
+
+	obs, _ := o.store.AddObservation(session.Observation{
+		SessionID:       sessionID,
+		Timestamp:       frame.CapturedAt,
+		Kind:            session.EventFrameObserved,
+		Source:          "browser_capture",
+		Confidence:      1.0,
+		Summary:         fmt.Sprintf("Captura JPEG recibida en memoria RAM (%d bytes)", len(jpegData)),
+		EvidenceFrameID: frame.FrameID,
+		Metadata: map[string]interface{}{
+			"size_bytes":        len(jpegData),
+			"persisted_to_disk": false,
+		},
+	})
+
+	o.broadcast(sessionID, "observation", obs)
+	return frame, o.frames.Stats(sessionID), nil
+}
+
+func (o *Orchestrator) AddStep(sessionID, title string, source session.StepSource) (session.TaskStep, error) {
+	if _, err := o.store.GetSession(sessionID); err != nil {
+		return session.TaskStep{}, err
+	}
+	return o.store.AddStep(sessionID, title, source, session.StepPending)
+}
+
+func (o *Orchestrator) ConfirmStep(sessionID, stepID string, status session.StepStatus) (session.TaskStep, error) {
+	step, err := o.store.ConfirmStep(sessionID, stepID, status)
+	if err != nil {
+		return session.TaskStep{}, err
+	}
+	_, _ = o.store.AddObservation(session.Observation{
+		SessionID:  sessionID,
+		Timestamp:  time.Now().UTC(),
+		Kind:       session.EventStepCandidate,
+		Source:     "user",
+		Confidence: 1.0,
+		Summary:    fmt.Sprintf("Paso actualizado por el usuario a '%s': %s", step.Status, step.Title),
+		Metadata: map[string]interface{}{
+			"step_id": step.ID,
+			"status":  step.Status,
+		},
+	})
+	return step, nil
+}
+
+func (o *Orchestrator) ListEvents(sessionID string, limit, offset int) ([]session.Observation, error) {
+	if _, err := o.store.GetSession(sessionID); err != nil {
+		return nil, err
+	}
+	return o.store.ListObservations(sessionID, limit, offset)
+}
+
+// Ask executes multimodal reasoning over the latest (or inline) JPEG capture + compact operational memory.
+func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest) (AskResponse, error) {
+	sess, err := o.store.GetSession(sessionID)
+	if err != nil {
+		return AskResponse{}, err
+	}
+
+	reason := policy.TriggerUserQuestion
+	if req.AnalyzeNow && strings.TrimSpace(req.Question) == "" {
+		reason = policy.TriggerAnalyzeNow
+	}
+
+	// If an inline frame is provided with the question/AnalyzeNow, store it in RAM first (unless paused)
+	var frameID string
+	var frameBytes []byte
+	if len(req.InlineJPEG) > 0 {
+		f, _, err := o.IngestFrame(ctx, sessionID, req.InlineJPEG, req.CapturedAt)
+		if err != nil {
+			return AskResponse{}, err
+		}
+		frameID = f.FrameID
+		frameBytes = f.Data
+	} else if latest, err := o.frames.Latest(sessionID); err == nil {
+		frameID = latest.FrameID
+		frameBytes = latest.Data
+	}
+
+	if err := o.policy.TryAcquireVLM(sessionID, sess.Mode, reason, time.Now().UTC()); err != nil {
+		o.broadcast(sessionID, "error", map[string]interface{}{"error": err.Error()})
+		return AskResponse{}, err
+	}
+	defer o.policy.ReleaseVLM(sessionID)
+
+	o.broadcast(sessionID, "status", map[string]interface{}{
+		"state":    "thinking",
+		"model":    o.ollama.Model(),
+		"frame_id": frameID,
+	})
+
+	questionText := strings.TrimSpace(req.Question)
+	displayQuestion := questionText
+	if displayQuestion == "" {
+		displayQuestion = "🔍 Analizar ahora (evaluar captura actual respecto al objetivo)"
+	}
+
+	userMsg, err := o.store.AddMessage(sessionID, "user", displayQuestion, "", frameID)
+	if err != nil {
+		return AskResponse{}, err
+	}
+
+	_, _ = o.store.AddObservation(session.Observation{
+		SessionID:       sessionID,
+		Timestamp:       time.Now().UTC(),
+		Kind:            session.EventUserQuestion,
+		Source:          "user",
+		Confidence:      1.0,
+		Summary:         displayQuestion,
+		EvidenceFrameID: frameID,
+	})
+
+	// Build compact operational memory (SPEC.md section 7: do not resend entire unbounded history)
+	steps, _ := o.store.ListSteps(sessionID)
+	var stepSummaries []string
+	for _, st := range steps {
+		confirmedTag := ""
+		if st.ConfirmedByUser {
+			confirmedTag = " (confirmado por usuario)"
+		}
+		stepSummaries = append(stepSummaries, fmt.Sprintf("[%s] %s%s", st.Status, st.Title, confirmedTag))
+	}
+
+	allMsgs, _ := o.store.ListMessages(sessionID)
+	var recentHistory []string
+	startIdx := 0
+	// Keep up to the 6 messages prior to the current user message
+	if len(allMsgs) > 7 {
+		startIdx = len(allMsgs) - 7
+	}
+	for i := startIdx; i < len(allMsgs)-1 && i < len(allMsgs); i++ {
+		m := allMsgs[i]
+		if m.Role == "system" {
+			continue
+		}
+		snippet := m.Content
+		if len(snippet) > 220 {
+			snippet = snippet[:220] + "..."
+		}
+		recentHistory = append(recentHistory, fmt.Sprintf("%s: %s", m.Role, snippet))
+	}
+
+	vlmRes, vlmErr := o.ollama.Analyze(ctx, ollama.VisualQuery{
+		SessionGoal:   sess.Goal,
+		CurrentSteps:  stepSummaries,
+		RecentHistory: recentHistory,
+		Question:      questionText,
+		ImageJPEG:     frameBytes,
+		Reason:        string(reason),
+	})
+
+	if vlmErr != nil {
+		failedRun, _ := o.store.AddModelRun(session.ModelRun{
+			SessionID:    sessionID,
+			Model:        o.ollama.Model(),
+			Reason:       string(reason),
+			DurationMs:   0,
+			Status:       "error",
+			ErrorMessage: vlmErr.Error(),
+		})
+		o.broadcast(sessionID, "error", map[string]interface{}{
+			"error":        vlmErr.Error(),
+			"model_run_id": failedRun.ID,
+		})
+		o.broadcast(sessionID, "status", map[string]interface{}{"state": "idle"})
+		return AskResponse{}, vlmErr
+	}
+
+	run, _ := o.store.AddModelRun(session.ModelRun{
+		SessionID:        sessionID,
+		Model:            vlmRes.Model,
+		Reason:           string(reason),
+		DurationMs:       vlmRes.DurationMs,
+		PromptTokens:     vlmRes.PromptTokens,
+		CompletionTokens: vlmRes.CompletionTokens,
+		Status:           "success",
+	})
+
+	assistantMsg, err := o.store.AddMessage(sessionID, "assistant", vlmRes.Answer, run.ID, frameID)
+	if err != nil {
+		return AskResponse{}, err
+	}
+
+	confidence := 0.85
+	if vlmRes.VisualUncertain {
+		confidence = 0.40
+		_, _ = o.store.AddObservation(session.Observation{
+			SessionID:       sessionID,
+			Timestamp:       time.Now().UTC(),
+			Kind:            session.EventVisualUncertain,
+			Source:          "vlm",
+			Confidence:      confidence,
+			Summary:         "El VLM indicó incertidumbre visual o solicitó otra toma más cercana.",
+			EvidenceFrameID: frameID,
+		})
+	}
+
+	_, _ = o.store.AddObservation(session.Observation{
+		SessionID:       sessionID,
+		Timestamp:       time.Now().UTC(),
+		Kind:            session.EventAssistantMessage,
+		Source:          "vlm",
+		Confidence:      confidence,
+		Summary:         truncateSummary(vlmRes.Answer, 140),
+		EvidenceFrameID: frameID,
+		Metadata: map[string]interface{}{
+			"model":       vlmRes.Model,
+			"duration_ms": vlmRes.DurationMs,
+		},
+	})
+
+	var suggestedStep *session.TaskStep
+	if vlmRes.SuggestedStep != "" {
+		st, err := o.store.AddStep(sessionID, vlmRes.SuggestedStep, session.StepSourceAssistant, session.StepPending)
+		if err == nil {
+			suggestedStep = &st
+			_, _ = o.store.AddObservation(session.Observation{
+				SessionID:       sessionID,
+				Timestamp:       time.Now().UTC(),
+				Kind:            session.EventStepCandidate,
+				Source:          "vlm",
+				Confidence:      confidence,
+				Summary:         "Paso sugerido por asistente (requiere confirmación humana): " + st.Title,
+				EvidenceFrameID: frameID,
+			})
+		}
+	}
+
+	tel, _ := o.store.ComputeTelemetry(sessionID, false, o.frames.Stats(sessionID))
+
+	o.broadcast(sessionID, "assistant_final", map[string]interface{}{
+		"message":        assistantMsg,
+		"model_run":      run,
+		"suggested_step": suggestedStep,
+		"telemetry":      tel,
+	})
+	o.broadcast(sessionID, "status", map[string]interface{}{"state": "idle"})
+
+	return AskResponse{
+		UserMessage:      &userMsg,
+		AssistantMessage: assistantMsg,
+		ModelRun:         run,
+		SuggestedStep:    suggestedStep,
+		FrameID:          frameID,
+		VisualUncertain:  vlmRes.VisualUncertain,
+		Telemetry:        tel,
+	}, nil
+}
+
+func truncateSummary(s string, max int) string {
+	s = strings.ReplaceAll(strings.TrimSpace(s), "\n", " ")
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "..."
+}

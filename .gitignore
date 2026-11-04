@@ -1,0 +1,19 @@
+# Binaries & data
+backend/bin/
+backend/data/
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+
+# Node / Vite
+frontend/node_modules/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS
+.DS_Store
