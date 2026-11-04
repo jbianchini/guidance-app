@@ -2,6 +2,11 @@
 
 Este documento resume las decisiones obligatorias de `SPEC.md` para agentes de desarrollo y colaboradores.
 
+## 0. Protocolo de Handoff y Seguimiento entre Agentes (`STATUS.md`)
+- **Fuente de verdad del avance:** El archivo [`STATUS.md`](./STATUS.md) en la raíz del repositorio registra el estado exacto por hito (Hito 0 a Hito 5), los criterios de aceptación E2E verificados, las decisiones técnicas tomadas y el «Punto de retoma» para el próximo agente.
+- **Obligación al iniciar una sesión:** Todo agente debe leer `STATUS.md` y `SPEC.md` antes de modificar código.
+- **Obligación al finalizar una sesión:** Todo agente debe actualizar `STATUS.md` reflejando qué tareas completó, qué comandos de prueba ejecutó, qué decisiones tomó y cuál es el siguiente paso pendiente antes de hacer commit/push.
+
 ## 1. Principio rector y alcance actual
 - **Principio rector:** *No describir solamente lo que la cámara ve: comprender lo que la persona intenta hacer y ayudarla a lograrlo.*
 - **Estado actual:** Implementación de **Hito 0 (Bootstrap reproducible)** e **Hito 1 (MVP: asistente visual conversacional)**.
