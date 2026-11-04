@@ -8,6 +8,7 @@ interface WebcamPanelProps {
   onCaptureFrame: (jpegBase64: string) => Promise<void>;
   onAnalyzeNow: (jpegBase64?: string) => Promise<void>;
   onCameraStateChange: (active: boolean) => void;
+  onRegisterGrabber?: (fn: () => string | null) => void;
 }
 
 export const WebcamPanel: React.FC<WebcamPanelProps> = ({
@@ -16,6 +17,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
   onCaptureFrame,
   onAnalyzeNow,
   onCameraStateChange,
+  onRegisterGrabber,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -62,6 +64,12 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     }
     return previewDataUrl;
   };
+
+  useEffect(() => {
+    if (onRegisterGrabber) {
+      onRegisterGrabber(() => grabCurrentJPEG(1280));
+    }
+  });
 
   // Hito 2: Periodic 1 FPS lightweight perception sampling in 'assisted' mode with backpressure
   useEffect(() => {

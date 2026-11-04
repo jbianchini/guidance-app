@@ -115,7 +115,7 @@ func (o *Orchestrator) broadcast(sessionID, msgType string, payload interface{})
 func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, initialSteps []string) (session.SessionDetail, error) {
 	goal = strings.TrimSpace(goal)
 	if goal == "" {
-		goal = "Sesión de asistencia visual general"
+		goal = "Asistencia visual en vivo"
 	}
 	if mode == "" {
 		mode = session.ModeOnDemand
@@ -129,10 +129,9 @@ func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, init
 		return session.SessionDetail{}, err
 	}
 
-	if len(initialSteps) == 0 {
+	if len(initialSteps) == 0 && goal != "Asistencia visual en vivo" && goal != "Sesión de asistencia visual general" {
 		initialSteps = []string{
 			"Mostrar el área de trabajo o componente ante la cámara",
-			"Verificar identificación de piezas y orientación con el asistente",
 		}
 	}
 	for _, title := range initialSteps {
@@ -141,10 +140,14 @@ func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, init
 		}
 	}
 
+	welcomeMsg := "Sesión lista. Activá la webcam (o subí una imagen) y preguntame lo que necesites en el chat."
+	if goal != "Asistencia visual en vivo" {
+		welcomeMsg = fmt.Sprintf("Sesión iniciada con objetivo: «%s». Activá la webcam o subí una imagen para empezar.", sess.Goal)
+	}
 	_, _ = o.store.AddMessage(
 		sess.ID,
 		"system",
-		fmt.Sprintf("Sesión iniciada con objetivo: «%s» (modo: %s). Ningún cuadro se guarda en disco automáticamente.", sess.Goal, sess.Mode),
+		welcomeMsg,
 		"",
 		"",
 	)
@@ -458,14 +461,6 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 			snippet = snippet[:220] + "..."
 		}
 		recentHistory = append(recentHistory, fmt.Sprintf("%s: %s", m.Role, snippet))
-	}
-
-	// Include recent lightweight perception observations in operational memory (Hito 2)
-	recentObs, _ := o.store.ListObservations(sessionID, 5, 0)
-	for _, ob := range recentObs {
-		if ob.Kind == session.EventSemanticMatch || ob.Kind == session.EventObjectDetected || ob.Kind == session.EventSceneChanged {
-			recentHistory = append(recentHistory, fmt.Sprintf("percepción (%s): %s", ob.Source, ob.Summary))
-		}
 	}
 
 	vlmRes, vlmErr := o.ollama.Analyze(ctx, ollama.VisualQuery{

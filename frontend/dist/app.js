@@ -1,15 +1,24 @@
-// GuideLocal standalone local bundle (served directly by Go backend at http://127.0.0.1:8080 — Hito 1 & Hito 2)
+// GuideLocal standalone local bundle (served directly by Go backend at http://127.0.0.1:8080)
 const root = document.getElementById('root');
+
+// Persistent video element so re-rendering the UI never interrupts or flickers the webcam stream
+const persistentVideoEl = document.createElement('video');
+persistentVideoEl.id = 'webcam-video';
+persistentVideoEl.playsInline = true;
+persistentVideoEl.muted = true;
+persistentVideoEl.autoplay = true;
 
 const state = {
   health: null,
   sessions: [],
   current: null,
-  goalInput: 'Quiero instalar una memoria RAM DDR4 en mi PC',
+  goalInput: '',
+  draftQuestion: '',
+  draftStep: '',
   cameraActive: false,
   isThinking: false,
   errorBanner: null,
-  statusNote: 'Sin captura en sesión aún.',
+  statusNote: 'Iniciá la webcam o subí una imagen para empezar.',
   previewDataUrl: null,
   stream: null,
   ws: null,
@@ -40,7 +49,8 @@ async function refreshHealth() {
 async function loadSession(id) {
   try {
     state.current = await apiRequest(`/api/sessions/${encodeURIComponent(id)}`);
-    state.goalInput = state.current.session.goal;
+    const g = state.current.session.goal;
+    state.goalInput = g === 'Asistencia visual en vivo' || g === 'Sesión de asistencia visual general' ? '' : g;
     connectWS(id);
     render();
   } catch (err) {
@@ -90,8 +100,23 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function scrollChatToBottom() {
+  const listEl = document.getElementById('messages-list');
+  if (listEl) {
+    listEl.scrollTop = listEl.scrollHeight;
+  }
+}
+
 function render() {
   if (!root) return;
+
+  // Preserve current draft text before re-rendering
+  const activeId = document.activeElement?.id;
+  const qEl = document.getElementById('input-question');
+  if (qEl) state.draftQuestion = qEl.value;
+  const sEl = document.getElementById('input-new-step');
+  if (sEl) state.draftStep = sEl.value;
+
   const h = state.health;
   const cur = state.current;
   const mode = cur?.session?.mode || 'on_demand';
@@ -100,10 +125,10 @@ function render() {
   const fb = tel?.frame_buffer;
   const ollamaOk = h?.ollama?.reachable && h?.ollama?.model_installed;
 
-  let pillText = 'En espera (A demanda)';
+  let pillText = 'En espera';
   let pillClass = 'state-idle';
   if (state.errorBanner) { pillText = '⚠ Atención requerida'; pillClass = 'state-error'; }
-  else if (state.isThinking) { pillText = '🧠 Pensando con VLM local...'; pillClass = 'state-thinking'; }
+  else if (state.isThinking) { pillText = '🧠 Analizando imagen...'; pillClass = 'state-thinking'; }
   else if (isPaused) { pillText = '⏸ Observación pausada'; pillClass = 'state-paused'; }
   else if (state.cameraActive) { pillText = '👁 Viendo cámara'; pillClass = 'state-watching'; }
 
@@ -118,7 +143,7 @@ function render() {
       <header class="top-bar">
         <div class="brand-block">
           <h1>GuideLocal</h1>
-          <span class="subtitle">Asistente Multimodal Local — Hito 1 & Hito 2 (Percepción Ligera)</span>
+          <span class="subtitle">Asistente Visual Local</span>
         </div>
         <div class="privacy-badge">
           <span class="dot ${state.cameraActive && !isPaused ? 'dot-live' : 'dot-off'}"></span>
@@ -132,7 +157,7 @@ function render() {
 
       <div class="telemetry-bar">
         <div class="telemetry-group">
-          <span><strong>VLM (Ollama):</strong> ${
+          <span><strong>Modelo Visual (Ollama):</strong> ${
             h
               ? `<span class="${ollamaOk ? 'badge-ok' : 'badge-warn'}">${escapeHtml(h.ollama.configured_model)} ${
                   h.ollama.mock_mode ? '(Mock)' : ollamaOk ? '✓ Listo' : '⚠ No instalado / Offline'
@@ -144,14 +169,11 @@ function render() {
               ? `${escapeHtml(h.gpu.name)}${h.gpu.vram_total ? ` (${escapeHtml(h.gpu.vram_total)})` : ''}`
               : 'CPU / No detectada'
           }</span>
-          <span><strong>Percepción (Hito 2):</strong> <span class="badge-ok">${
-            h?.perception?.reachable ? 'Worker Python (OpenCV+YOLOX+SigLIP2)' : 'Adaptador Local Hito 2 Activo'
-          }</span></span>
         </div>
         <div class="telemetry-group">
-          <span><strong>Llamadas VLM:</strong> ${tel?.vlm_calls_total ?? 0}</span>
-          <span><strong>Latencia med/p95:</strong> ${tel?.vlm_avg_latency_ms ?? 0} ms / ${tel?.vlm_p95_latency_ms ?? 0} ms</span>
-          <span><strong>Cambios / Estáticos filtrados:</strong> ${fb?.scene_changes_detected ?? 0} / ${fb?.static_frames_skipped ?? 0}</span>
+          <span><strong>Consultas al modelo:</strong> ${tel?.vlm_calls_total ?? 0}</span>
+          <span><strong>Tiempo medio:</strong> ${tel?.vlm_avg_latency_ms ?? 0} ms</span>
+          <span><strong>Escenas nuevas / Repetidas ignoradas:</strong> ${fb?.scene_changes_detected ?? 0} / ${fb?.static_frames_skipped ?? 0}</span>
           <button type="button" class="btn-small" id="btn-refresh-health">↻ Estado</button>
         </div>
       </div>
@@ -159,7 +181,7 @@ function render() {
       ${
         h && !h.ollama.model_installed && !h.ollama.mock_mode
           ? `<div class="alert alert-warning">
-              <div>⚠ <strong>Modelo VLM objetivo no detectado:</strong> <code>${escapeHtml(h.ollama.configured_model)}</code>. Ejecutá <code>ollama pull ${escapeHtml(h.ollama.configured_model)}</code>.</div>
+              <div>⚠ <strong>Modelo <code>${escapeHtml(h.ollama.configured_model)}</code> no está descargado en Ollama.</strong> Ejecutá <code>ollama pull ${escapeHtml(h.ollama.configured_model)}</code> o iniciá con el modelo que ya tenés: <code>OLLAMA_MODEL=${escapeHtml((h.ollama.vision_models_found && h.ollama.vision_models_found[0]) || 'qwen2.5vl:3b')} ./scripts/dev.sh</code></div>
             </div>`
           : ''
       }
@@ -175,10 +197,15 @@ function render() {
 
       <section class="session-bar">
         <div class="goal-form">
-          <label for="goal-input"><strong>Objetivo de la sesión:</strong></label>
-          <input id="goal-input" type="text" value="${escapeHtml(state.goalInput)}" />
-          <button type="button" class="btn btn-secondary" id="btn-save-goal">Guardar objetivo</button>
-          <button type="button" class="btn btn-outline" id="btn-new-session">+ Nueva sesión</button>
+          <label for="goal-input"><strong>¿Qué estás haciendo? (opcional):</strong></label>
+          <input
+            id="goal-input"
+            type="text"
+            value="${escapeHtml(state.goalInput)}"
+            placeholder="Escribí tu objetivo (ej: conectar un equipo, revisar un objeto) o dejalo libre..."
+          />
+          <button type="button" class="btn btn-secondary" id="btn-save-goal">Definir objetivo</button>
+          <button type="button" class="btn btn-outline" id="btn-new-session">+ Limpiar / Nueva sesión</button>
         </div>
         <div class="mode-controls">
           <span><strong>Modo:</strong></span>
@@ -196,7 +223,7 @@ function render() {
         <div class="left-column">
           <section class="panel webcam-panel">
             <div class="panel-header">
-              <h2>Vista Visual (Webcam / Imagen Fixture)</h2>
+              <h2>Cámara / Imagen</h2>
               <span class="status-caption">${escapeHtml(state.statusNote)}</span>
             </div>
             ${
@@ -204,8 +231,7 @@ function render() {
                 ? `<div class="alert alert-info">⏸ <strong>Observación pausada:</strong> No se envían nuevos cuadros al backend.</div>`
                 : ''
             }
-            <div class="viewport-box">
-              <video id="webcam-video" class="webcam-video ${state.cameraActive ? 'visible' : 'hidden'}" playsinline muted></video>
+            <div class="viewport-box" id="viewport-box">
               ${
                 !state.cameraActive && state.previewDataUrl
                   ? `<img src="${state.previewDataUrl}" alt="Preview" class="preview-image" />`
@@ -214,8 +240,8 @@ function render() {
               ${
                 !state.cameraActive && !state.previewDataUrl
                   ? `<div class="viewport-placeholder">
-                      <p>📷 Cámara detenida</p>
-                      <p class="muted">Iniciá tu webcam o subí un archivo JPEG de prueba (ej. <code>tests/fixtures/sample_board.jpg</code>).</p>
+                      <p>📷 Cámara apagada</p>
+                      <p class="muted">Tocá <strong>«🎥 Iniciar Webcam»</strong> o <strong>«📁 Subir JPEG»</strong> para mostrarle algo al asistente.</p>
                     </div>`
                   : ''
               }
@@ -224,17 +250,11 @@ function render() {
               <button type="button" class="btn ${state.cameraActive ? 'btn-danger' : 'btn-secondary'}" id="btn-toggle-cam">
                 ${state.cameraActive ? '⏹ Detener Webcam' : '🎥 Iniciar Webcam'}
               </button>
-              <button type="button" class="btn btn-secondary" id="btn-capture-ram" ${isPaused || state.isThinking ? 'disabled' : ''}>
-                📸 Capturar cuadro a RAM
-              </button>
-              <button type="button" class="btn btn-secondary" id="btn-static-burst" ${isPaused || state.isThinking ? 'disabled' : ''} title="Envía 3 cuadros idénticos seguidos para verificar filtrado de escena inmóvil">
-                🔄 Probar escena inmóvil (x3)
-              </button>
               <button type="button" class="btn btn-primary" id="btn-analyze-now" ${isPaused || state.isThinking ? 'disabled' : ''}>
-                🔍 Analizar ahora (VLM)
+                🔍 Analizar ahora lo que ve la cámara
               </button>
               <label class="btn btn-outline">
-                📁 Subir JPEG / Fixture
+                📁 Subir JPEG
                 <input type="file" id="file-fixture" accept="image/jpeg,image/png" style="display:none" />
               </label>
             </div>
@@ -242,95 +262,106 @@ function render() {
 
           <section class="panel steps-panel">
             <div class="panel-header">
-              <h2>Pasos de la Tarea</h2>
-              <span>${confirmedCount}/${steps.length} confirmados por vos</span>
+              <h2>Pasos de tu Tarea</h2>
+              <span>${confirmedCount}/${steps.length} confirmados</span>
             </div>
-            <p class="safety-note">🔒 <em>Ningún paso se marca completado sin tu confirmación explícita.</em></p>
-            <ul class="steps-list">
-              ${steps
-                .map(
-                  (st) => `
-                <li class="step-item step-${escapeHtml(st.status)}">
-                  <div class="step-info">
-                    <span class="step-order">#${st.step_order}</span>
-                    <span class="step-title">${escapeHtml(st.title)}</span>
-                    <span class="step-origin">(${escapeHtml(st.source)})</span>
-                  </div>
-                  <div class="step-actions">
-                    ${
-                      st.status !== 'confirmed'
-                        ? `<button type="button" class="btn-small btn-confirm" data-confirm-step="${escapeHtml(st.id)}">✓ Confirmar</button>`
-                        : `<span class="confirmed-label">✓ Confirmado</span>`
-                    }
-                  </div>
-                </li>`,
-                )
-                .join('')}
-            </ul>
+            ${
+              steps.length === 0
+                ? `<p class="muted">Aún no hay pasos cargados. Podés agregarlos abajo o pedirle al asistente que te arme una guía paso a paso.</p>`
+                : `<ul class="steps-list">
+                    ${steps
+                      .map(
+                        (st) => `
+                      <li class="step-item step-${escapeHtml(st.status)}">
+                        <div class="step-info">
+                          <span class="step-order">#${st.step_order}</span>
+                          <span class="step-title">${escapeHtml(st.title)}</span>
+                          <span class="step-origin">(${escapeHtml(st.source)})</span>
+                        </div>
+                        <div class="step-actions">
+                          ${
+                            st.status !== 'confirmed'
+                              ? `<button type="button" class="btn-small btn-confirm" data-confirm-step="${escapeHtml(st.id)}">✓ Confirmar</button>`
+                              : `<span class="confirmed-label">✓ Confirmado</span>`
+                          }
+                        </div>
+                      </li>`,
+                      )
+                      .join('')}
+                  </ul>`
+            }
             <form class="step-form" id="form-add-step">
-              <input type="text" id="input-new-step" placeholder="Agregar paso manual..." />
+              <input type="text" id="input-new-step" value="${escapeHtml(state.draftStep)}" placeholder="Agregar un paso a tu lista..." />
               <button type="submit" class="btn btn-secondary">+ Paso</button>
             </form>
           </section>
 
           <section class="panel events-panel">
             <div class="panel-header">
-              <h2>Percepción Ligera y Eventos (Hito 2)</h2>
-              <span class="status-caption">Cambios: <strong>${fb?.scene_changes_detected ?? 0}</strong> | Estáticos filtrados: <strong>${fb?.static_frames_skipped ?? 0}</strong></span>
+              <h2>Monitor Automático de Escena (Filtro de movimiento)</h2>
+              <span class="status-caption">Escenas nuevas: <strong>${fb?.scene_changes_detected ?? 0}</strong> | Repetidas ignoradas: <strong>${fb?.static_frames_skipped ?? 0}</strong></span>
             </div>
-            <div class="catalog-box">
-              <div class="catalog-title">🎯 <strong>Catálogo de descripciones candidatas (SigLIP2, según objetivo):</strong></div>
-              <div class="catalog-chips">
-                ${catalog.map((c) => `<span class="catalog-chip">${escapeHtml(c)}</span>`).join('')}
+            <p class="safety-note">💡 <em>Compara cuadros en CPU: si la cámara ve siempre la misma escena quieta, ignora los cuadros repetidos para no saturar tu GPU.</em></p>
+            <details class="tech-details">
+              <summary style="cursor:pointer;font-size:0.8rem;color:#58a6ff;">Ver registro técnico de eventos (${observations.length})</summary>
+              <div class="events-list" style="margin-top:8px;">
+                ${
+                  observations.length === 0
+                    ? `<p class="muted">Sin eventos todavía.</p>`
+                    : observations
+                        .slice(0, 10)
+                        .map(
+                          (ev) => `
+                        <div class="event-row event-kind-${escapeHtml(ev.kind)}">
+                          <div class="event-meta">
+                            <span class="source-tag source-${escapeHtml(ev.source)}">${escapeHtml(ev.source)}</span>
+                            <span class="kind-tag">${escapeHtml(ev.kind)}</span>
+                            <span class="time-tag">${new Date(ev.timestamp).toLocaleTimeString()}</span>
+                          </div>
+                          <div class="event-summary">${escapeHtml(ev.summary)}</div>
+                        </div>`,
+                        )
+                        .join('')
+                }
               </div>
-            </div>
-            <div class="events-list">
-              ${
-                observations.length === 0
-                  ? `<p class="muted">Todavía no se registraron eventos de percepción en esta sesión.</p>`
-                  : observations
-                      .slice(0, 12)
-                      .map(
-                        (ev) => `
-                      <div class="event-row event-kind-${escapeHtml(ev.kind)}">
-                        <div class="event-meta">
-                          <span class="source-tag source-${escapeHtml(ev.source)}">${escapeHtml(ev.source)}</span>
-                          <span class="kind-tag">${escapeHtml(ev.kind)}</span>
-                          <span class="conf-tag">score: ${Number(ev.confidence || 0).toFixed(2)}</span>
-                          <span class="time-tag">${new Date(ev.timestamp).toLocaleTimeString()}</span>
-                        </div>
-                        <div class="event-summary">${escapeHtml(ev.summary)}</div>
-                      </div>`,
-                      )
-                      .join('')
-              }
-            </div>
+            </details>
           </section>
         </div>
 
         <div class="right-column">
           <section class="panel chat-panel">
             <div class="panel-header">
-              <h2>Conversación Contextual</h2>
+              <h2>Conversación</h2>
               <span class="state-pill ${pillClass}">${pillText}</span>
             </div>
-            <div class="messages-list">
+            <div class="messages-list" id="messages-list">
               ${messages
                 .map(
                   (m) => `
                 <div class="msg-bubble msg-${escapeHtml(m.role)}">
                   <div class="msg-meta">
-                    <strong>${m.role === 'user' ? 'Vos' : m.role === 'assistant' ? 'GuideLocal (Qwen-VL)' : 'Sistema'}</strong>
+                    <strong>${m.role === 'user' ? 'Vos' : m.role === 'assistant' ? 'Asistente Visual' : 'Sistema'}</strong>
                     <span>${new Date(m.created_at).toLocaleTimeString()}</span>
-                    ${m.frame_id ? '<span class="frame-tag">📷 con captura</span>' : ''}
+                    ${m.frame_id ? '<span class="frame-tag">📷 con foto</span>' : ''}
                   </div>
                   <div class="msg-content">${escapeHtml(m.content)}</div>
                 </div>`,
                 )
                 .join('')}
+              ${
+                state.isThinking
+                  ? `<div class="msg-bubble msg-system">🧠 Mirando la captura de la cámara y preparando respuesta...</div>`
+                  : ''
+              }
             </div>
             <form class="chat-form" id="form-chat">
-              <input type="text" id="input-question" placeholder="Preguntá sobre lo que muestra la cámara (ej. «¿Qué ves?»)..." ${state.isThinking ? 'disabled' : ''} />
+              <input
+                type="text"
+                id="input-question"
+                value="${escapeHtml(state.draftQuestion)}"
+                placeholder="Escribí tu pregunta (adjunta foto de la cámara automáticamente)..."
+                ${state.isThinking ? 'disabled' : ''}
+              />
               <button type="submit" class="btn btn-primary" ${state.isThinking ? 'disabled' : ''}>Enviar</button>
             </form>
           </section>
@@ -340,14 +371,40 @@ function render() {
   `;
 
   if (state.cameraActive && state.stream) {
-    const videoEl = document.getElementById('webcam-video');
-    if (videoEl) {
-      videoEl.srcObject = state.stream;
-      videoEl.play().catch(() => {});
+    const viewport = document.getElementById('viewport-box');
+    if (viewport) {
+      persistentVideoEl.className = 'webcam-video visible';
+      viewport.prepend(persistentVideoEl);
+      if (persistentVideoEl.srcObject !== state.stream) {
+        persistentVideoEl.srcObject = state.stream;
+      }
+      if (persistentVideoEl.paused) {
+        persistentVideoEl.play().catch(() => {});
+      }
     }
   }
 
   bindEvents();
+  scrollChatToBottom();
+
+  if (activeId) {
+    const el = document.getElementById(activeId);
+    if (el && typeof el.focus === 'function') {
+      el.focus();
+    }
+  }
+}
+
+function grabCurrentJPEG() {
+  if (state.cameraActive && persistentVideoEl && persistentVideoEl.videoWidth > 0) {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 1280 / persistentVideoEl.videoWidth);
+    canvas.width = Math.round(persistentVideoEl.videoWidth * scale);
+    canvas.height = Math.round(persistentVideoEl.videoHeight * scale);
+    canvas.getContext('2d').drawImage(persistentVideoEl, 0, 0, canvas.width, canvas.height);
+    state.previewDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  }
+  return state.previewDataUrl;
 }
 
 function bindEvents() {
@@ -362,13 +419,25 @@ function bindEvents() {
     state.goalInput = e.target.value;
   });
 
+  const qInput = document.getElementById('input-question');
+  qInput?.addEventListener('input', (e) => {
+    state.draftQuestion = e.target.value;
+  });
+
+  const sInput = document.getElementById('input-new-step');
+  sInput?.addEventListener('input', (e) => {
+    state.draftStep = e.target.value;
+  });
+
   document.getElementById('btn-save-goal')?.addEventListener('click', async () => {
     if (!state.current) return;
     try {
+      const targetGoal = state.goalInput.trim() || 'Asistencia visual en vivo';
       state.current = await apiRequest(`/api/sessions/${state.current.session.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ goal: state.goalInput }),
+        body: JSON.stringify({ goal: targetGoal }),
       });
+      state.statusNote = `Objetivo actualizado: «${targetGoal}»`;
       render();
     } catch (err) {
       state.errorBanner = err.message;
@@ -378,9 +447,11 @@ function bindEvents() {
 
   document.getElementById('btn-new-session')?.addEventListener('click', async () => {
     try {
+      state.goalInput = '';
+      state.draftQuestion = '';
       state.current = await apiRequest('/api/sessions', {
         method: 'POST',
-        body: JSON.stringify({ goal: state.goalInput, mode: 'on_demand' }),
+        body: JSON.stringify({ goal: 'Asistencia visual en vivo', mode: 'on_demand' }),
       });
       connectWS(state.current.session.id);
       render();
@@ -411,7 +482,9 @@ function bindEvents() {
     if (state.cameraActive) {
       state.stream?.getTracks().forEach((t) => t.stop());
       state.stream = null;
+      persistentVideoEl.srcObject = null;
       state.cameraActive = false;
+      state.statusNote = 'Webcam detenida.';
       render();
       return;
     }
@@ -420,68 +493,13 @@ function bindEvents() {
         video: { width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
+      persistentVideoEl.srcObject = state.stream;
+      await persistentVideoEl.play().catch(() => {});
       state.cameraActive = true;
-      state.statusNote = 'Webcam activa en local.';
+      state.statusNote = 'Webcam activa: al enviar un mensaje se adjunta foto automáticamente.';
       render();
     } catch (err) {
-      state.errorBanner = `No se pudo abrir la webcam (${err.message}). Subí un JPEG de prueba con el botón «Subir JPEG / Fixture».`;
-      render();
-    }
-  });
-
-  const grabCurrentJPEG = () => {
-    const videoEl = document.getElementById('webcam-video');
-    if (state.cameraActive && videoEl && videoEl.videoWidth > 0) {
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, 1280 / videoEl.videoWidth);
-      canvas.width = Math.round(videoEl.videoWidth * scale);
-      canvas.height = Math.round(videoEl.videoHeight * scale);
-      canvas.getContext('2d').drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-      state.previewDataUrl = canvas.toDataURL('image/jpeg', 0.88);
-    }
-    return state.previewDataUrl;
-  };
-
-  document.getElementById('btn-capture-ram')?.addEventListener('click', async () => {
-    if (!state.current) return;
-    const jpeg = grabCurrentJPEG();
-    if (!jpeg) {
-      state.errorBanner = 'Iniciá la webcam o subí un archivo JPEG primero.';
-      render();
-      return;
-    }
-    try {
-      await apiRequest(`/api/sessions/${state.current.session.id}/frames`, {
-        method: 'POST',
-        body: JSON.stringify({ image_base64: jpeg, capture_timestamp: new Date().toISOString() }),
-      });
-      state.statusNote = `Cuadro JPEG procesado por percepción ligera (${new Date().toLocaleTimeString()}).`;
-      await loadSession(state.current.session.id);
-    } catch (err) {
-      state.errorBanner = err.message;
-      render();
-    }
-  });
-
-  document.getElementById('btn-static-burst')?.addEventListener('click', async () => {
-    if (!state.current) return;
-    const jpeg = grabCurrentJPEG();
-    if (!jpeg) {
-      state.errorBanner = 'Iniciá la webcam o subí un archivo JPEG primero para probar deduplicación.';
-      render();
-      return;
-    }
-    try {
-      for (let i = 0; i < 3; i++) {
-        await apiRequest(`/api/sessions/${state.current.session.id}/frames`, {
-          method: 'POST',
-          body: JSON.stringify({ image_base64: jpeg, capture_timestamp: new Date().toISOString() }),
-        });
-      }
-      state.statusNote = 'Ráfaga estática (3 cuadros idénticos) enviada: deduplicación verificada sin llamar al VLM.';
-      await loadSession(state.current.session.id);
-    } catch (err) {
-      state.errorBanner = err.message;
+      state.errorBanner = `No se pudo abrir la webcam (${err.message}). Podés subir un JPEG con «📁 Subir JPEG».`;
       render();
     }
   });
@@ -489,12 +507,21 @@ function bindEvents() {
   document.getElementById('btn-analyze-now')?.addEventListener('click', async () => {
     if (!state.current) return;
     const jpeg = grabCurrentJPEG() || '';
+    if (!jpeg) {
+      state.errorBanner = 'Primero iniciá la webcam o subí una imagen con «📁 Subir JPEG».';
+      render();
+      return;
+    }
     state.isThinking = true;
     render();
     try {
       await apiRequest(`/api/sessions/${state.current.session.id}/ask`, {
         method: 'POST',
-        body: JSON.stringify({ analyze_now: true, image_base64: jpeg, capture_timestamp: new Date().toISOString() }),
+        body: JSON.stringify({
+          analyze_now: true,
+          image_base64: jpeg,
+          capture_timestamp: new Date().toISOString(),
+        }),
       });
       await loadSession(state.current.session.id);
     } catch (err) {
@@ -522,12 +549,15 @@ function bindEvents() {
           if (state.current.session.mode !== 'paused') {
             await apiRequest(`/api/sessions/${state.current.session.id}/frames`, {
               method: 'POST',
-              body: JSON.stringify({ image_base64: state.previewDataUrl, capture_timestamp: new Date().toISOString() }),
+              body: JSON.stringify({
+                image_base64: state.previewDataUrl,
+                capture_timestamp: new Date().toISOString(),
+              }),
             });
-            state.statusNote = `Fixture «${file.name}» analizado en RAM.`;
+            state.statusNote = `Imagen «${file.name}» lista para consultar.`;
             await loadSession(state.current.session.id);
           } else {
-            state.statusNote = `Fixture «${file.name}» previsualizado (sesión en pausa).`;
+            state.statusNote = `Imagen «${file.name}» previsualizada (sesión en pausa).`;
             render();
           }
         } catch (err) {
@@ -559,9 +589,9 @@ function bindEvents() {
 
   document.getElementById('form-add-step')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const inp = document.getElementById('input-new-step');
-    const title = inp?.value?.trim();
+    const title = state.draftStep.trim();
     if (!title || !state.current) return;
+    state.draftStep = '';
     try {
       await apiRequest(`/api/sessions/${state.current.session.id}/steps`, {
         method: 'POST',
@@ -576,16 +606,23 @@ function bindEvents() {
 
   document.getElementById('form-chat')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const inp = document.getElementById('input-question');
-    const q = inp?.value?.trim();
+    const q = state.draftQuestion.trim();
     if (!q || !state.current) return;
-    inp.value = '';
+    state.draftQuestion = '';
+
+    // Automatically grab current frame from webcam (or loaded image) when sending a chat message!
+    const freshFrame = grabCurrentJPEG() || '';
+
     state.isThinking = true;
     render();
     try {
       await apiRequest(`/api/sessions/${state.current.session.id}/ask`, {
         method: 'POST',
-        body: JSON.stringify({ question: q }),
+        body: JSON.stringify({
+          question: q,
+          image_base64: freshFrame,
+          capture_timestamp: new Date().toISOString(),
+        }),
       });
       await loadSession(state.current.session.id);
     } catch (err) {
@@ -600,19 +637,15 @@ function bindEvents() {
 (async function init() {
   await refreshHealth();
   try {
-    const listRes = await apiRequest('/api/sessions');
-    state.sessions = listRes.sessions || [];
-    if (state.sessions.length > 0) {
-      await loadSession(state.sessions[0].id);
-    } else {
-      const created = await apiRequest('/api/sessions', {
-        method: 'POST',
-        body: JSON.stringify({ goal: state.goalInput, mode: 'on_demand' }),
-      });
-      state.current = created;
-      connectWS(created.session.id);
-      render();
-    }
+    // Always start with a clean, neutral session so no pre-defined goal is imposed on the user
+    const created = await apiRequest('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ goal: 'Asistencia visual en vivo', mode: 'on_demand' }),
+    });
+    state.current = created;
+    state.goalInput = '';
+    connectWS(created.session.id);
+    render();
   } catch (err) {
     state.errorBanner = err.message;
     render();

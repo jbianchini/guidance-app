@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuideLocalApiClient } from './api/client.ts';
 import type {
   HealthReport,
@@ -26,10 +26,13 @@ export const App: React.FC = () => {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [current, setCurrent] = useState<SessionDetail | null>(null);
 
-  const [goalInput, setGoalInput] = useState('Quiero instalar una memoria RAM DDR4 en mi PC');
+  const [goalInput, setGoalInput] = useState('');
   const [cameraActive, setCameraActive] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  // Function registered by WebcamPanel so ChatPanel can grab a live frame automatically on send
+  const grabFrameFnRef = useRef<(() => string | null) | null>(null);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -47,7 +50,8 @@ export const App: React.FC = () => {
       try {
         const detail = await api.getSession(id);
         setCurrent(detail);
-        setGoalInput(detail.session.goal);
+        const g = detail.session.goal;
+        setGoalInput(g === 'Asistencia visual en vivo' ? '' : g);
         setErrorBanner(null);
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -60,25 +64,18 @@ export const App: React.FC = () => {
     refreshHealth();
     (async () => {
       try {
+        // Start a clean session without imposing any predefined goal
+        const created = await api.createSession('Asistencia visual en vivo', 'on_demand');
+        setCurrent(created);
+        setGoalInput('');
         const listRes = await api.listSessions();
         setSessions(listRes.sessions);
-        if (listRes.sessions.length > 0) {
-          await loadSession(listRes.sessions[0].id);
-        } else {
-          const created = await api.createSession(
-            'Quiero instalar una memoria RAM DDR4 en mi PC',
-            'on_demand',
-          );
-          setCurrent(created);
-          setSessions([created.session]);
-        }
       } catch (err) {
         setErrorBanner(err instanceof Error ? err.message : String(err));
       }
     })();
-  }, [api, loadSession, refreshHealth]);
+  }, [api, refreshHealth]);
 
-  // Connect WebSocket for real-time status & perception events on active session
   useEffect(() => {
     const sessId = current?.session.id;
     if (!sessId) return;
@@ -135,7 +132,7 @@ export const App: React.FC = () => {
     setErrorBanner(null);
     try {
       const detail = await api.createSession(
-        goalInput.trim() || 'Sesión de asistencia visual',
+        goalInput.trim() || 'Asistencia visual en vivo',
         'on_demand',
       );
       setCurrent(detail);
@@ -147,10 +144,11 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateGoal = async () => {
-    if (!current || !goalInput.trim()) return;
+    if (!current) return;
     setErrorBanner(null);
     try {
-      const updated = await api.updateSession(current.session.id, { goal: goalInput.trim() });
+      const targetGoal = goalInput.trim() || 'Asistencia visual en vivo';
+      const updated = await api.updateSession(current.session.id, { goal: targetGoal });
       setCurrent(updated);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -184,9 +182,10 @@ export const App: React.FC = () => {
     setErrorBanner(null);
     setIsThinking(true);
     try {
+      const freshFrame = jpegBase64 || grabFrameFnRef.current?.() || undefined;
       await api.ask(current.session.id, {
         analyzeNow: true,
-        imageBase64: jpegBase64,
+        imageBase64: freshFrame,
       });
       await loadSession(current.session.id);
     } catch (err) {
@@ -201,7 +200,12 @@ export const App: React.FC = () => {
     setErrorBanner(null);
     setIsThinking(true);
     try {
-      await api.ask(current.session.id, { question });
+      // Automatically grab current webcam frame so the user never has to click "Capturar" before chatting!
+      const freshFrame = grabFrameFnRef.current?.() || undefined;
+      await api.ask(current.session.id, {
+        question,
+        imageBase64: freshFrame,
+      });
       await loadSession(current.session.id);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -240,9 +244,7 @@ export const App: React.FC = () => {
       <header className="top-bar">
         <div className="brand-block">
           <h1>GuideLocal</h1>
-          <span className="subtitle">
-            Asistente Multimodal Local — Hito 1 & Hito 2 (Percepción Ligera)
-          </span>
+          <span className="subtitle">Asistente Visual Local</span>
         </div>
         <PrivacyBadge
           cameraActive={cameraActive}
@@ -262,15 +264,8 @@ export const App: React.FC = () => {
         <div className="alert alert-warning">
           ⚠ <strong>Modelo VLM objetivo no detectado en Ollama:</strong>{' '}
           <code>{health.ollama.configured_model}</code>. Ejecutá{' '}
-          <code>ollama pull {health.ollama.configured_model}</code> (o{' '}
-          <code>./scripts/pull-model.sh</code> / <code>.\scripts\pull-model.ps1</code>).
-          {health.ollama.vision_models_found.length > 0 && (
-            <span>
-              {' '}
-              Modelos de visión ya disponibles localmente:{' '}
-              <code>{health.ollama.vision_models_found.join(', ')}</code>.
-            </span>
-          )}
+          <code>ollama pull {health.ollama.configured_model}</code> o iniciá con{' '}
+          <code>OLLAMA_MODEL={health.ollama.vision_models_found[0] || 'qwen2.5vl:3b'} ./scripts/dev.sh</code>.
         </div>
       )}
 
@@ -288,20 +283,20 @@ export const App: React.FC = () => {
       <section className="session-bar">
         <form className="goal-form" onSubmit={handleCreateNewSession}>
           <label htmlFor="goal-input">
-            <strong>Objetivo de la sesión:</strong>
+            <strong>¿Qué estás haciendo? (opcional):</strong>
           </label>
           <input
             id="goal-input"
             type="text"
             value={goalInput}
             onChange={(e) => setGoalInput(e.target.value)}
-            placeholder="Ej: Quiero instalar una memoria RAM DDR4 en mi PC"
+            placeholder="Escribí tu objetivo (ej: conectar un equipo, revisar una placa) o dejalo libre..."
           />
           <button type="button" className="btn btn-secondary" onClick={handleUpdateGoal}>
-            Guardar objetivo
+            Definir objetivo
           </button>
           <button type="submit" className="btn btn-outline">
-            + Nueva sesión
+            + Limpiar / Nueva sesión
           </button>
         </form>
 
@@ -332,21 +327,6 @@ export const App: React.FC = () => {
               {mode === 'paused' ? '▶ Reanudar observación' : '⏸ Pausar observación'}
             </button>
           </div>
-
-          {sessions.length > 1 && (
-            <select
-              aria-label="Cambiar sesión"
-              value={current?.session.id || ''}
-              onChange={(e) => loadSession(e.target.value)}
-              className="session-select"
-            >
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.goal.slice(0, 38)} ({s.mode})
-                </option>
-              ))}
-            </select>
-          )}
         </div>
       </section>
 
@@ -358,6 +338,9 @@ export const App: React.FC = () => {
             onCaptureFrame={handleCaptureFrame}
             onAnalyzeNow={handleAnalyzeNow}
             onCameraStateChange={setCameraActive}
+            onRegisterGrabber={(fn) => {
+              grabFrameFnRef.current = fn;
+            }}
           />
           <StepsPanel
             steps={current?.steps ?? []}

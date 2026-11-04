@@ -33,13 +33,13 @@ func TestMockClientAndOperationalPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mock analyze failed: %v", err)
 	}
-	if !strings.Contains(resp.Answer, "Evidencia observada") || resp.SuggestedStep == "" {
+	if !strings.Contains(resp.Answer, "Quiero instalar una RAM DDR4") || resp.SuggestedStep == "" {
 		t.Fatalf("unexpected mock response: %+v", resp)
 	}
 }
 
 func TestParseModelOutputExtractsSuggestedStepAndUncertainty(t *testing.T) {
-	raw := "Evidencia observada: Los conectores se ven muy pequeños.\nTe pido un acercamiento o otra toma.\nPASO_SUGERIDO: Tomar foto de cerca del conector ATX"
+	raw := "Los conectores se ven muy pequeños.\nTe pido un acercamiento o otra toma.\nPASO_SUGERIDO: Tomar foto de cerca del conector ATX"
 	ans, step, uncertain := parseModelOutput(raw)
 	if step != "Tomar foto de cerca del conector ATX" {
 		t.Fatalf("expected suggested step, got %q", step)
