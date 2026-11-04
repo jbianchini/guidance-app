@@ -68,11 +68,14 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/sessions/{id}/events", s.handleGetEvents)
 	s.mux.HandleFunc("GET /ws/sessions/{id}", s.handleSessionWebSocket)
 
-	// Optional static frontend serving if built
+	// Optional static frontend serving if built (with no-store cache header for development)
 	if s.cfg.StaticDir != "" {
 		if info, err := os.Stat(s.cfg.StaticDir); err == nil && info.IsDir() {
 			fs := http.FileServer(http.Dir(s.cfg.StaticDir))
-			s.mux.Handle("/", fs)
+			s.mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+				fs.ServeHTTP(w, r)
+			}))
 		}
 	}
 }

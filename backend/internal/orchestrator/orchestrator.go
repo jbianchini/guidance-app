@@ -401,6 +401,14 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 		frameBytes = latest.Data
 	}
 
+	// If running against a real VLM (not mock unit tests) and no frame is available yet,
+	// fail fast with a clear message instead of calling the VLM blind and polluting chat history.
+	if len(frameBytes) == 0 && !o.ollama.IsMock() {
+		errNoCam := fmt.Errorf("no se recibió imagen de la cámara. Tocá «🎥 Iniciar Webcam» (o «📁 Subir JPEG») y esperá un segundo a que se vea el video antes de preguntar")
+		o.broadcast(sessionID, "error", map[string]interface{}{"error": errNoCam.Error()})
+		return AskResponse{}, errNoCam
+	}
+
 	if err := o.policy.TryAcquireVLM(sessionID, sess.Mode, reason, time.Now().UTC()); err != nil {
 		o.broadcast(sessionID, "error", map[string]interface{}{"error": err.Error()})
 		return AskResponse{}, err
@@ -447,6 +455,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 
 	allMsgs, _ := o.store.ListMessages(sessionID)
 	var recentHistory []string
+	var historyTurns []ollama.HistoryTurn
 	startIdx := 0
 	if len(allMsgs) > 7 {
 		startIdx = len(allMsgs) - 7
@@ -456,17 +465,27 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 		if m.Role == "system" {
 			continue
 		}
+		// Skip turns where the model complained about missing camera so they never poison subsequent visual turns
+		lower := strings.ToLower(m.Content)
+		if strings.Contains(lower, "actives la cámara") || strings.Contains(lower, "no veo nada en la imagen") {
+			continue
+		}
 		snippet := m.Content
 		if len(snippet) > 220 {
 			snippet = snippet[:220] + "..."
 		}
 		recentHistory = append(recentHistory, fmt.Sprintf("%s: %s", m.Role, snippet))
+		historyTurns = append(historyTurns, ollama.HistoryTurn{
+			Role:    m.Role,
+			Content: snippet,
+		})
 	}
 
 	vlmRes, vlmErr := o.ollama.Analyze(ctx, ollama.VisualQuery{
 		SessionGoal:   sess.Goal,
 		CurrentSteps:  stepSummaries,
 		RecentHistory: recentHistory,
+		HistoryTurns:  historyTurns,
 		Question:      questionText,
 		ImageJPEG:     frameBytes,
 		Reason:        string(reason),

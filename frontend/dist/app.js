@@ -496,8 +496,25 @@ function bindEvents() {
       persistentVideoEl.srcObject = state.stream;
       await persistentVideoEl.play().catch(() => {});
       state.cameraActive = true;
+      state.errorBanner = null;
       state.statusNote = 'Webcam activa: al enviar un mensaje se adjunta foto automáticamente.';
       render();
+      // Capture an initial baseline frame once the video stream dimensions are ready
+      setTimeout(async () => {
+        const initialJpeg = grabCurrentJPEG();
+        if (initialJpeg && state.current && state.current.session.mode !== 'paused') {
+          try {
+            await apiRequest(`/api/sessions/${state.current.session.id}/frames`, {
+              method: 'POST',
+              body: JSON.stringify({
+                image_base64: initialJpeg,
+                capture_timestamp: new Date().toISOString(),
+              }),
+            });
+            await loadSession(state.current.session.id);
+          } catch {}
+        }
+      }, 300);
     } catch (err) {
       state.errorBanner = `No se pudo abrir la webcam (${err.message}). Podés subir un JPEG con «📁 Subir JPEG».`;
       render();
@@ -608,11 +625,22 @@ function bindEvents() {
     e.preventDefault();
     const q = state.draftQuestion.trim();
     if (!q || !state.current) return;
-    state.draftQuestion = '';
+
+    // If camera was just turned on milliseconds ago, wait briefly for first video frame
+    if (state.cameraActive && persistentVideoEl.videoWidth === 0) {
+      await new Promise((r) => setTimeout(r, 300));
+    }
 
     // Automatically grab current frame from webcam (or loaded image) when sending a chat message!
     const freshFrame = grabCurrentJPEG() || '';
+    if (!freshFrame) {
+      state.errorBanner = 'Primero encendé la cámara («🎥 Iniciar Webcam») o subí una foto con «📁 Subir JPEG» para que el asistente pueda ver.';
+      render();
+      return;
+    }
 
+    state.draftQuestion = '';
+    state.errorBanner = null;
     state.isThinking = true;
     render();
     try {
