@@ -12,7 +12,7 @@ import (
 	"guidelocal/backend/internal/store"
 )
 
-func TestOrchestratorEndToEndFlowInMockMode(t *testing.T) {
+func TestOrchestratorEndToEndFlowAndHito2StaticDeduplication(t *testing.T) {
 	st, err := store.NewSQLiteStore(":memory:")
 	if err != nil {
 		t.Fatalf("sqlite init failed: %v", err)
@@ -31,17 +31,52 @@ func TestOrchestratorEndToEndFlowInMockMode(t *testing.T) {
 		t.Fatalf("create session failed: %v", err)
 	}
 	sessID := detail.Session.ID
+	if len(detail.CandidateCatalog) == 0 {
+		t.Fatalf("expected non-empty candidate catalog for session")
+	}
 
 	sampleJPEG := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0xFF, 0xD9}
 	frame, stats, err := orch.IngestFrame(context.Background(), sessID, sampleJPEG, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("ingest frame failed: %v", err)
 	}
-	if frame.FrameID == "" || stats.CurrentFrames != 1 || stats.PersistedToDisk {
-		t.Fatalf("unexpected frame buffer stats: %+v", stats)
+	if frame.FrameID == "" || stats.CurrentFrames != 1 || stats.SceneChangesDetected != 1 || stats.PersistedToDisk {
+		t.Fatalf("unexpected frame buffer stats after first frame: %+v", stats)
 	}
 
-	// Ask question with frame in RAM
+	// Verify Hito 2 events were persisted (frame_observed, scene_changed, object_detected, semantic_match)
+	eventsBefore, err := orch.ListEvents(sessID, 50, 0)
+	if err != nil || len(eventsBefore) < 3 {
+		t.Fatalf("expected perception events after initial scene change, got %d (err=%v)", len(eventsBefore), err)
+	}
+
+	// Send 5 identical static frames in a row: verify deduplication (no new events, 0 VLM calls!)
+	for i := 0; i < 5; i++ {
+		fStatic, stStatic, err := orch.IngestFrame(context.Background(), sessID, sampleJPEG, time.Now().UTC())
+		if err != nil {
+			t.Fatalf("ingest static frame %d failed: %v", i, err)
+		}
+		if fStatic.FrameID != frame.FrameID {
+			t.Fatalf("expected static frame to return existing frame ID %s, got %s", frame.FrameID, fStatic.FrameID)
+		}
+		if stStatic.CurrentFrames != 1 {
+			t.Fatalf("expected ring buffer to stay at 1 frame during static scene, got %d", stStatic.CurrentFrames)
+		}
+	}
+
+	afterStaticDetail, _ := orch.GetSessionDetail(sessID)
+	if afterStaticDetail.Telemetry.FrameBuffer.StaticFramesSkipped != 5 {
+		t.Fatalf("expected 5 static frames skipped, got %d", afterStaticDetail.Telemetry.FrameBuffer.StaticFramesSkipped)
+	}
+	if afterStaticDetail.Telemetry.VLMCallsTotal != 0 {
+		t.Fatalf("static scene must never trigger VLM calls, got %d", afterStaticDetail.Telemetry.VLMCallsTotal)
+	}
+	eventsAfterStatic, _ := orch.ListEvents(sessID, 50, 0)
+	if len(eventsAfterStatic) != len(eventsBefore) {
+		t.Fatalf("static scene must not emit repetitive perception events: before=%d after=%d", len(eventsBefore), len(eventsAfterStatic))
+	}
+
+	// Ask question on demand with frame in RAM
 	resp, err := orch.Ask(context.Background(), sessID, AskRequest{
 		Question: "¿Este conector M.2 es el adecuado?",
 	})

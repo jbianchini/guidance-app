@@ -13,6 +13,7 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
   onRefreshHealth,
 }) => {
   const ollamaOk = health?.ollama.reachable && health?.ollama.model_installed;
+  const fb = telemetry?.frame_buffer;
   return (
     <div className="telemetry-bar">
       <div className="telemetry-group">
@@ -40,8 +41,12 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
         </span>
 
         <span className="telemetry-item">
-          <strong>Worker Python:</strong>{' '}
-          {health?.perception.reachable ? 'Activo (Hito 1 stub)' : 'En espera (Hito 2)'}
+          <strong>Percepción (Hito 2):</strong>{' '}
+          <span className="badge-ok">
+            {health?.perception.reachable
+              ? 'Worker Python (OpenCV+YOLOX+SigLIP2)'
+              : 'Adaptador Local Hito 2 Activo'}
+          </span>
         </span>
       </div>
 
@@ -54,9 +59,8 @@ export const TelemetryBar: React.FC<TelemetryBarProps> = ({
           {telemetry?.vlm_p95_latency_ms ?? 0} ms
         </span>
         <span className="telemetry-item">
-          <strong>Frames recibidos/descartados:</strong>{' '}
-          {telemetry?.frame_buffer.frames_received ?? 0} /{' '}
-          {telemetry?.frame_buffer.frames_discarded ?? 0}
+          <strong>Cambios / Estáticos filtrados:</strong> {fb?.scene_changes_detected ?? 0} /{' '}
+          {fb?.static_frames_skipped ?? 0}
         </span>
         <button type="button" className="btn-small" onClick={onRefreshHealth}>
           ↻ Estado

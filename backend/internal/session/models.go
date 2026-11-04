@@ -129,14 +129,16 @@ type ModelRun struct {
 
 // FrameBufferStats reports non-sensitive metadata about the in-memory JPEG ring buffer.
 type FrameBufferStats struct {
-	Capacity         int        `json:"capacity"`
-	CurrentFrames    int        `json:"current_frames"`
-	FramesReceived   int        `json:"frames_received"`
-	FramesDiscarded  int        `json:"frames_discarded"`
-	LatestFrameID    string     `json:"latest_frame_id,omitempty"`
-	LatestCapturedAt *time.Time `json:"latest_captured_at,omitempty"`
-	LatestSizeBytes  int        `json:"latest_size_bytes"`
-	PersistedToDisk  bool       `json:"persisted_to_disk"`
+	Capacity             int        `json:"capacity"`
+	CurrentFrames        int        `json:"current_frames"`
+	FramesReceived       int        `json:"frames_received"`
+	FramesDiscarded      int        `json:"frames_discarded"`
+	StaticFramesSkipped  int        `json:"static_frames_skipped"`
+	SceneChangesDetected int        `json:"scene_changes_detected"`
+	LatestFrameID        string     `json:"latest_frame_id,omitempty"`
+	LatestCapturedAt     *time.Time `json:"latest_captured_at,omitempty"`
+	LatestSizeBytes      int        `json:"latest_size_bytes"`
+	PersistedToDisk      bool       `json:"persisted_to_disk"`
 }
 
 // SessionTelemetry aggregates performance and observability metrics for a session.
@@ -153,10 +155,11 @@ type SessionTelemetry struct {
 
 // SessionDetail bundles a session with its steps, messages, recent events, and telemetry.
 type SessionDetail struct {
-	Session      Session               `json:"session"`
-	Steps        []TaskStep            `json:"steps"`
-	Messages     []ConversationMessage `json:"messages"`
-	Observations []Observation         `json:"observations"`
-	ModelRuns    []ModelRun            `json:"model_runs"`
-	Telemetry    SessionTelemetry      `json:"telemetry"`
+	Session          Session               `json:"session"`
+	Steps            []TaskStep            `json:"steps"`
+	Messages         []ConversationMessage `json:"messages"`
+	Observations     []Observation         `json:"observations"`
+	ModelRuns        []ModelRun            `json:"model_runs"`
+	CandidateCatalog []string              `json:"candidate_catalog"`
+	Telemetry        SessionTelemetry      `json:"telemetry"`
 }

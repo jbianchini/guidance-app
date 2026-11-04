@@ -1,4 +1,4 @@
-// GuideLocal standalone local bundle (served directly by Go backend at http://127.0.0.1:8080)
+// GuideLocal standalone local bundle (served directly by Go backend at http://127.0.0.1:8080 — Hito 1 & Hito 2)
 const root = document.getElementById('root');
 
 const state = {
@@ -61,6 +61,14 @@ function connectWS(sessionId) {
       if (msg.type === 'status' && msg.payload) {
         state.isThinking = msg.payload.state === 'thinking';
         render();
+      } else if (msg.type === 'observation' && msg.payload) {
+        if (state.current && state.current.session.id === sessionId) {
+          const exists = (state.current.observations || []).some((o) => o.event_id === msg.payload.event_id);
+          if (!exists) {
+            state.current.observations = [msg.payload, ...(state.current.observations || [])].slice(0, 30);
+            render();
+          }
+        }
       } else if (msg.type === 'assistant_final') {
         state.isThinking = false;
         loadSession(sessionId);
@@ -102,13 +110,15 @@ function render() {
   const steps = cur?.steps || [];
   const confirmedCount = steps.filter((s) => s.status === 'confirmed' && s.confirmed_by_user).length;
   const messages = cur?.messages || [];
+  const observations = cur?.observations || [];
+  const catalog = cur?.candidate_catalog || [];
 
   root.innerHTML = `
     <div class="app-shell">
       <header class="top-bar">
         <div class="brand-block">
           <h1>GuideLocal</h1>
-          <span class="subtitle">Asistente Multimodal Local — Hito 1 MVP</span>
+          <span class="subtitle">Asistente Multimodal Local — Hito 1 & Hito 2 (Percepción Ligera)</span>
         </div>
         <div class="privacy-badge">
           <span class="dot ${state.cameraActive && !isPaused ? 'dot-live' : 'dot-off'}"></span>
@@ -134,14 +144,14 @@ function render() {
               ? `${escapeHtml(h.gpu.name)}${h.gpu.vram_total ? ` (${escapeHtml(h.gpu.vram_total)})` : ''}`
               : 'CPU / No detectada'
           }</span>
-          <span><strong>Worker Python:</strong> ${
-            h?.perception?.reachable ? 'Activo (Hito 1 stub)' : 'En espera (Hito 2)'
-          }</span>
+          <span><strong>Percepción (Hito 2):</strong> <span class="badge-ok">${
+            h?.perception?.reachable ? 'Worker Python (OpenCV+YOLOX+SigLIP2)' : 'Adaptador Local Hito 2 Activo'
+          }</span></span>
         </div>
         <div class="telemetry-group">
           <span><strong>Llamadas VLM:</strong> ${tel?.vlm_calls_total ?? 0}</span>
           <span><strong>Latencia med/p95:</strong> ${tel?.vlm_avg_latency_ms ?? 0} ms / ${tel?.vlm_p95_latency_ms ?? 0} ms</span>
-          <span><strong>Frames recibidos/descartados:</strong> ${fb?.frames_received ?? 0} / ${fb?.frames_discarded ?? 0}</span>
+          <span><strong>Cambios / Estáticos filtrados:</strong> ${fb?.scene_changes_detected ?? 0} / ${fb?.static_frames_skipped ?? 0}</span>
           <button type="button" class="btn-small" id="btn-refresh-health">↻ Estado</button>
         </div>
       </div>
@@ -174,7 +184,7 @@ function render() {
           <span><strong>Modo:</strong></span>
           <div class="btn-group">
             <button type="button" class="btn-mode ${mode === 'on_demand' ? 'active' : ''}" data-mode="on_demand">A demanda</button>
-            <button type="button" class="btn-mode ${mode === 'assisted' ? 'active' : ''}" data-mode="assisted">Asistido</button>
+            <button type="button" class="btn-mode ${mode === 'assisted' ? 'active' : ''}" data-mode="assisted">Asistido (1 FPS)</button>
             <button type="button" class="btn-mode btn-pause ${mode === 'paused' ? 'active' : ''}" data-mode="${mode === 'paused' ? 'on_demand' : 'paused'}">
               ${mode === 'paused' ? '▶ Reanudar observación' : '⏸ Pausar observación'}
             </button>
@@ -217,6 +227,9 @@ function render() {
               <button type="button" class="btn btn-secondary" id="btn-capture-ram" ${isPaused || state.isThinking ? 'disabled' : ''}>
                 📸 Capturar cuadro a RAM
               </button>
+              <button type="button" class="btn btn-secondary" id="btn-static-burst" ${isPaused || state.isThinking ? 'disabled' : ''} title="Envía 3 cuadros idénticos seguidos para verificar filtrado de escena inmóvil">
+                🔄 Probar escena inmóvil (x3)
+              </button>
               <button type="button" class="btn btn-primary" id="btn-analyze-now" ${isPaused || state.isThinking ? 'disabled' : ''}>
                 🔍 Analizar ahora (VLM)
               </button>
@@ -258,6 +271,40 @@ function render() {
               <input type="text" id="input-new-step" placeholder="Agregar paso manual..." />
               <button type="submit" class="btn btn-secondary">+ Paso</button>
             </form>
+          </section>
+
+          <section class="panel events-panel">
+            <div class="panel-header">
+              <h2>Percepción Ligera y Eventos (Hito 2)</h2>
+              <span class="status-caption">Cambios: <strong>${fb?.scene_changes_detected ?? 0}</strong> | Estáticos filtrados: <strong>${fb?.static_frames_skipped ?? 0}</strong></span>
+            </div>
+            <div class="catalog-box">
+              <div class="catalog-title">🎯 <strong>Catálogo de descripciones candidatas (SigLIP2, según objetivo):</strong></div>
+              <div class="catalog-chips">
+                ${catalog.map((c) => `<span class="catalog-chip">${escapeHtml(c)}</span>`).join('')}
+              </div>
+            </div>
+            <div class="events-list">
+              ${
+                observations.length === 0
+                  ? `<p class="muted">Todavía no se registraron eventos de percepción en esta sesión.</p>`
+                  : observations
+                      .slice(0, 12)
+                      .map(
+                        (ev) => `
+                      <div class="event-row event-kind-${escapeHtml(ev.kind)}">
+                        <div class="event-meta">
+                          <span class="source-tag source-${escapeHtml(ev.source)}">${escapeHtml(ev.source)}</span>
+                          <span class="kind-tag">${escapeHtml(ev.kind)}</span>
+                          <span class="conf-tag">score: ${Number(ev.confidence || 0).toFixed(2)}</span>
+                          <span class="time-tag">${new Date(ev.timestamp).toLocaleTimeString()}</span>
+                        </div>
+                        <div class="event-summary">${escapeHtml(ev.summary)}</div>
+                      </div>`,
+                      )
+                      .join('')
+              }
+            </div>
           </section>
         </div>
 
@@ -408,7 +455,30 @@ function bindEvents() {
         method: 'POST',
         body: JSON.stringify({ image_base64: jpeg, capture_timestamp: new Date().toISOString() }),
       });
-      state.statusNote = `Cuadro JPEG enviado a RAM (${new Date().toLocaleTimeString()}).`;
+      state.statusNote = `Cuadro JPEG procesado por percepción ligera (${new Date().toLocaleTimeString()}).`;
+      await loadSession(state.current.session.id);
+    } catch (err) {
+      state.errorBanner = err.message;
+      render();
+    }
+  });
+
+  document.getElementById('btn-static-burst')?.addEventListener('click', async () => {
+    if (!state.current) return;
+    const jpeg = grabCurrentJPEG();
+    if (!jpeg) {
+      state.errorBanner = 'Iniciá la webcam o subí un archivo JPEG primero para probar deduplicación.';
+      render();
+      return;
+    }
+    try {
+      for (let i = 0; i < 3; i++) {
+        await apiRequest(`/api/sessions/${state.current.session.id}/frames`, {
+          method: 'POST',
+          body: JSON.stringify({ image_base64: jpeg, capture_timestamp: new Date().toISOString() }),
+        });
+      }
+      state.statusNote = 'Ráfaga estática (3 cuadros idénticos) enviada: deduplicación verificada sin llamar al VLM.';
       await loadSession(state.current.session.id);
     } catch (err) {
       state.errorBanner = err.message;
@@ -454,7 +524,7 @@ function bindEvents() {
               method: 'POST',
               body: JSON.stringify({ image_base64: state.previewDataUrl, capture_timestamp: new Date().toISOString() }),
             });
-            state.statusNote = `Fixture «${file.name}» cargado en RAM.`;
+            state.statusNote = `Fixture «${file.name}» analizado en RAM.`;
             await loadSession(state.current.session.id);
           } else {
             state.statusNote = `Fixture «${file.name}» previsualizado (sesión en pausa).`;

@@ -9,8 +9,8 @@ Este documento resume las decisiones obligatorias de `SPEC.md` para agentes de d
 
 ## 1. Principio rector y alcance actual
 - **Principio rector:** *No describir solamente lo que la cámara ve: comprender lo que la persona intenta hacer y ayudarla a lograrlo.*
-- **Estado actual:** Implementación de **Hito 0 (Bootstrap reproducible)** e **Hito 1 (MVP: asistente visual conversacional)**.
-- **No implementar antes de tiempo:** No instalar ni activar modelos pesados de percepción continua (`YOLOX`, `SigLIP2`, `faster-whisper`, `TTS`) durante Hito 0 y Hito 1. El worker de percepción en Python queda preparado con su contrato HTTP, healthcheck y estructura modular enchufable.
+- **Estado actual:** **Hito 0 (Bootstrap)**, **Hito 1 (MVP conversacional)** e **Hito 2 (Percepción ligera)** implementados y verificados. Próximo paso: **Hito 3 (Intervención proactiva controlada)**.
+- **No implementar antes de tiempo:** No activar modelos de voz (`faster-whisper`, `TTS`) hasta el Hito 4. En el Hito 2 el VLM se mantiene estrictamente a demanda; la activación proactiva automática corresponde al Hito 3.
 
 ## 2. Reglas de privacidad, seguridad y ejecución local
 1. **100 % Local:** Prohibido agregar clientes de APIs cloud (OpenAI, Anthropic, Gemini cloud, etc.), telemetría externa o autenticación remota.

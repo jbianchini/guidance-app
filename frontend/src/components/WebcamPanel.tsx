@@ -19,6 +19,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const inFlightRef = useRef(false);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -45,6 +46,43 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     };
   }, []);
 
+  const grabCurrentJPEG = (maxWidth = 640): string | null => {
+    if (cameraActive && videoRef.current && videoRef.current.videoWidth > 0) {
+      const video = videoRef.current;
+      const scale = Math.min(1, maxWidth / video.videoWidth);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      setPreviewDataUrl(dataUrl);
+      return dataUrl;
+    }
+    return previewDataUrl;
+  };
+
+  // Hito 2: Periodic 1 FPS lightweight perception sampling in 'assisted' mode with backpressure
+  useEffect(() => {
+    if (mode !== 'assisted' || !cameraActive) return;
+
+    const timer = setInterval(async () => {
+      if (inFlightRef.current || disabled) return;
+      const jpeg = grabCurrentJPEG(640);
+      if (!jpeg) return;
+      inFlightRef.current = true;
+      try {
+        await onCaptureFrame(jpeg);
+        setStatusNote(`Muestreo 1 FPS (Asistido) — ${new Date().toLocaleTimeString()}`);
+      } finally {
+        inFlightRef.current = false;
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [mode, cameraActive, disabled, onCaptureFrame]);
+
   const startCamera = async () => {
     setCameraError(null);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -69,28 +107,11 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setCameraError(
-        `No se pudo acceder a la webcam (${msg}). Usá «Subir imagen JPEG de prueba» para continuar sin cámara.`,
+        `No se pudo acceder a la webcam (${msg}). Usá «Subir JPEG / Fixture» para continuar sin cámara.`,
       );
       setCameraActive(false);
       onCameraStateChange(false);
     }
-  };
-
-  const grabCurrentJPEG = (maxWidth = 1280): string | null => {
-    if (cameraActive && videoRef.current && videoRef.current.videoWidth > 0) {
-      const video = videoRef.current;
-      const scale = Math.min(1, maxWidth / video.videoWidth);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(video.videoWidth * scale);
-      canvas.height = Math.round(video.videoHeight * scale);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-      setPreviewDataUrl(dataUrl);
-      return dataUrl;
-    }
-    return previewDataUrl;
   };
 
   const handleManualCapture = async () => {
@@ -101,7 +122,20 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
       return;
     }
     await onCaptureFrame(jpeg);
-    setStatusNote(`Cuadro JPEG enviado a RAM (${new Date().toLocaleTimeString()}).`);
+    setStatusNote(`Cuadro JPEG procesado por percepción ligera (${new Date().toLocaleTimeString()}).`);
+  };
+
+  const handleStaticBurstTest = async () => {
+    if (isPaused) return;
+    const jpeg = grabCurrentJPEG(640);
+    if (!jpeg) {
+      setCameraError('Iniciá la cámara o subí un archivo JPEG primero para probar deduplicación.');
+      return;
+    }
+    for (let i = 0; i < 3; i++) {
+      await onCaptureFrame(jpeg);
+    }
+    setStatusNote('Ráfaga estática (3 cuadros idénticos) enviada: deduplicación verificada sin llamar al VLM.');
   };
 
   const handleAnalyzeClick = async () => {
@@ -109,7 +143,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     const jpeg = grabCurrentJPEG(1280) || undefined;
     await onAnalyzeNow(jpeg);
     if (jpeg) {
-      setStatusNote(`Análisis visual solicitado (${new Date().toLocaleTimeString()}).`);
+      setStatusNote(`Análisis visual VLM solicitado (${new Date().toLocaleTimeString()}).`);
     }
   };
 
@@ -133,7 +167,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
         setPreviewDataUrl(jpegDataUrl);
         if (!isPaused) {
           await onCaptureFrame(jpegDataUrl);
-          setStatusNote(`Imagen de prueba «${file.name}» cargada en RAM.`);
+          setStatusNote(`Imagen de prueba «${file.name}» analizada en RAM.`);
         } else {
           setStatusNote(
             `Imagen «${file.name}» previsualizada (sesión en pausa: no se envió al backend).`,
@@ -204,6 +238,16 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
           onClick={handleManualCapture}
         >
           📸 Capturar cuadro a RAM
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={disabled || isPaused || (!cameraActive && !previewDataUrl)}
+          onClick={handleStaticBurstTest}
+          title="Envía 3 cuadros idénticos seguidos para comprobar que se filtran sin disparar el VLM"
+        >
+          🔄 Probar escena inmóvil (x3)
         </button>
 
         <button

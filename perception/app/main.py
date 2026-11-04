@@ -1,4 +1,4 @@
-"""HTTP server for the GuideLocal Python perception worker (127.0.0.1:8001)."""
+"""HTTP server for the GuideLocal Python perception worker (127.0.0.1:8001, Hito 2)."""
 
 import json
 import os
@@ -97,10 +97,11 @@ def create_handler(pipeline: PerceptionPipeline):
 
 def build_server(host: str = "127.0.0.1", port: int = 8001) -> ThreadingHTTPServer:
     pipeline = PerceptionPipeline(
-        enable_opencv=os.getenv("PERCEPTION_ENABLE_OPENCV", "false").lower() == "true",
-        enable_yolox=os.getenv("PERCEPTION_ENABLE_YOLOX", "false").lower() == "true",
-        enable_siglip2=os.getenv("PERCEPTION_ENABLE_SIGLIP2", "false").lower() == "true",
+        enable_opencv=os.getenv("PERCEPTION_ENABLE_OPENCV", "true").lower() == "true",
+        enable_yolox=os.getenv("PERCEPTION_ENABLE_YOLOX", "true").lower() == "true",
+        enable_siglip2=os.getenv("PERCEPTION_ENABLE_SIGLIP2", "true").lower() == "true",
         enable_whisper=os.getenv("PERCEPTION_ENABLE_WHISPER", "false").lower() == "true",
+        change_threshold=float(os.getenv("PERCEPTION_CHANGE_THRESHOLD", "0.08")),
     )
     handler_cls = create_handler(pipeline)
     return ThreadingHTTPServer((host, port), handler_cls)
@@ -110,7 +111,7 @@ def main() -> None:
     host = os.getenv("PERCEPTION_HOST", "127.0.0.1")
     port = int(os.getenv("PERCEPTION_PORT", "8001"))
     server = build_server(host, port)
-    log_json("INFO", "Starting GuideLocal Python perception worker", host=host, port=port)
+    log_json("INFO", "Starting GuideLocal Python perception worker (Hito 2)", host=host, port=port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { GuideLocalApiClient } from './api/client.ts';
 import type {
   HealthReport,
+  Observation,
   Session,
   SessionDetail,
   SessionMode,
@@ -13,6 +14,7 @@ import { TelemetryBar } from './components/TelemetryBar.tsx';
 import { WebcamPanel } from './components/WebcamPanel.tsx';
 import { ChatPanel } from './components/ChatPanel.tsx';
 import { StepsPanel } from './components/StepsPanel.tsx';
+import { EventsPanel } from './components/EventsPanel.tsx';
 import './App.css';
 
 const API_BASE = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '';
@@ -76,7 +78,7 @@ export const App: React.FC = () => {
     })();
   }, [api, loadSession, refreshHealth]);
 
-  // Connect WebSocket for real-time status & updates on active session
+  // Connect WebSocket for real-time status & perception events on active session
   useEffect(() => {
     const sessId = current?.session.id;
     if (!sessId) return;
@@ -95,6 +97,17 @@ export const App: React.FC = () => {
           const msg = JSON.parse(ev.data);
           if (msg.type === 'status' && msg.payload) {
             setIsThinking(msg.payload.state === 'thinking');
+          } else if (msg.type === 'observation' && msg.payload) {
+            const newObs = msg.payload as Observation;
+            setCurrent((prev) => {
+              if (!prev || prev.session.id !== sessId) return prev;
+              const exists = prev.observations.some((o) => o.event_id === newObs.event_id);
+              if (exists) return prev;
+              return {
+                ...prev,
+                observations: [newObs, ...prev.observations].slice(0, 30),
+              };
+            });
           } else if (msg.type === 'assistant_final') {
             setIsThinking(false);
             loadSession(sessId);
@@ -227,7 +240,9 @@ export const App: React.FC = () => {
       <header className="top-bar">
         <div className="brand-block">
           <h1>GuideLocal</h1>
-          <span className="subtitle">Asistente Multimodal Local — Hito 1 MVP</span>
+          <span className="subtitle">
+            Asistente Multimodal Local — Hito 1 & Hito 2 (Percepción Ligera)
+          </span>
         </div>
         <PrivacyBadge
           cameraActive={cameraActive}
@@ -307,7 +322,7 @@ export const App: React.FC = () => {
               className={`btn-mode ${mode === 'assisted' ? 'active' : ''}`}
               onClick={() => handleChangeMode('assisted')}
             >
-              Asistido
+              Asistido (1 FPS)
             </button>
             <button
               type="button"
@@ -349,6 +364,12 @@ export const App: React.FC = () => {
             disabled={isThinking}
             onConfirmStep={handleConfirmStep}
             onAddStep={handleAddStep}
+          />
+          <EventsPanel
+            observations={current?.observations ?? []}
+            candidateCatalog={current?.candidate_catalog ?? []}
+            staticFramesSkipped={current?.telemetry.frame_buffer.static_frames_skipped ?? 0}
+            sceneChangesDetected={current?.telemetry.frame_buffer.scene_changes_detected ?? 0}
           />
         </div>
 

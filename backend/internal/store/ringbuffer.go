@@ -25,9 +25,11 @@ type MemoryFrame struct {
 }
 
 type sessionRing struct {
-	frames          []MemoryFrame
-	framesReceived  int
-	framesDiscarded int
+	frames               []MemoryFrame
+	framesReceived       int
+	framesDiscarded      int
+	staticFramesSkipped  int
+	sceneChangesDetected int
 }
 
 // FrameRingBuffer manages bounded in-memory JPEG ring buffers per session.
@@ -139,6 +141,8 @@ func (b *FrameRingBuffer) Stats(sessionID string) session.FrameBufferStats {
 	stats.CurrentFrames = len(ring.frames)
 	stats.FramesReceived = ring.framesReceived
 	stats.FramesDiscarded = ring.framesDiscarded
+	stats.StaticFramesSkipped = ring.staticFramesSkipped
+	stats.SceneChangesDetected = ring.sceneChangesDetected
 	if len(ring.frames) > 0 {
 		last := ring.frames[len(ring.frames)-1]
 		stats.LatestFrameID = last.FrameID
@@ -154,4 +158,26 @@ func (b *FrameRingBuffer) Clear(sessionID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.sessions, sessionID)
+}
+
+// RecordStaticSkip increments the counter of static/duplicate frames filtered out in Hito 2.
+func (b *FrameRingBuffer) RecordStaticSkip(sessionID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	ring, ok := b.sessions[sessionID]
+	if !ok {
+		ring = &sessionRing{frames: make([]MemoryFrame, 0, b.capacity)}
+		b.sessions[sessionID] = ring
+	}
+	ring.framesReceived++
+	ring.staticFramesSkipped++
+}
+
+// RecordSceneChange increments the counter of scene changes detected for a session in Hito 2.
+func (b *FrameRingBuffer) RecordSceneChange(sessionID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if ring, ok := b.sessions[sessionID]; ok {
+		ring.sceneChangesDetected++
+	}
 }

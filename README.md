@@ -9,9 +9,10 @@
 ## Estado Actual de Implementación
 > 📋 **Seguimiento detallado y handoff para agentes:** Ver [`STATUS.md`](./STATUS.md).
 
-- **Hito 0 — Bootstrap reproducible:** Completado (monorepo Go + React/Vite + Worker Python preparado, doctor de hardware/GPU/dependencias, `.env.example`, scripts nativos para Windows PowerShell y macOS/Linux, logs estructurados JSON, tests unitarios y smoke test).
+- **Hito 0 — Bootstrap reproducible:** Completado (monorepo Go + React/Vite + Worker Python, doctor de hardware/GPU/dependencias, `.env.example`, scripts nativos para Windows PowerShell y macOS/Linux, logs estructurados JSON, tests unitarios y smoke test).
 - **Hito 1 — MVP: Asistente visual conversacional:** Completado (UI web con webcam `getUserMedia` y fallback de carga de archivo JPEG, creación de sesión con objetivo, modos `on_demand` / `assisted` / `paused`, botón «Analizar ahora», chat contextual con memoria operacional compacta, confirmación humana de pasos, persistencia SQLite sin frames en disco y conexión con Ollama).
-- **Hito 2, 3, 4 y 5:** Pendientes por diseño (YOLOX, SigLIP2 y Whisper **no** están instalados todavía; sus adaptadores enchufables ya están preparados en `perception/app/providers/`).
+- **Hito 2 — Percepción ligera:** Completado (detección de cambio de escena y calidad de imagen con OpenCV, filtrado y deduplicación de cuadros en escena estática sin llamadas repetitivas al VLM, ejecución condicional de YOLOX y SigLIP2, catálogo de descripciones candidatas según el objetivo y panel de eventos en tiempo real en la UI).
+- **Hito 3, 4 y 5:** Pendientes por diseño (próximo paso: Hito 3 — motor de intervención proactiva controlada).
 
 ---
 

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"guidelocal/backend/internal/ollama"
 	"guidelocal/backend/internal/perception"
 	"guidelocal/backend/internal/policy"
@@ -27,10 +28,10 @@ type Subscriber chan WSMessage
 
 // AskRequest represents a user question or "Analizar ahora" action.
 type AskRequest struct {
-	Question    string
-	AnalyzeNow  bool
-	InlineJPEG  []byte
-	CapturedAt  time.Time
+	Question   string
+	AnalyzeNow bool
+	InlineJPEG []byte
+	CapturedAt time.Time
 }
 
 // AskResponse returns the assistant reply, updated telemetry, and any suggested step.
@@ -168,7 +169,7 @@ func (o *Orchestrator) GetSessionDetail(sessionID string) (session.SessionDetail
 	if err != nil {
 		return session.SessionDetail{}, err
 	}
-	obs, err := o.store.ListObservations(sessionID, 25, 0)
+	obs, err := o.store.ListObservations(sessionID, 30, 0)
 	if err != nil {
 		return session.SessionDetail{}, err
 	}
@@ -183,12 +184,13 @@ func (o *Orchestrator) GetSessionDetail(sessionID string) (session.SessionDetail
 	}
 
 	return session.SessionDetail{
-		Session:      sess,
-		Steps:        steps,
-		Messages:     msgs,
-		Observations: obs,
-		ModelRuns:    runs,
-		Telemetry:    tel,
+		Session:          sess,
+		Steps:            steps,
+		Messages:         msgs,
+		Observations:     obs,
+		ModelRuns:        runs,
+		CandidateCatalog: perception.BuildCandidateCatalog(sess.Goal, steps),
+		Telemetry:        tel,
 	}, nil
 }
 
@@ -210,6 +212,9 @@ func (o *Orchestrator) UpdateSession(sessionID string, goal *string, mode *sessi
 	return o.GetSessionDetail(sessionID)
 }
 
+// IngestFrame validates a JPEG capture, runs the Hito 2 lightweight perception pipeline
+// (OpenCV -> YOLOX -> SigLIP2), filters out static/duplicate frames without triggering
+// repetitive events or VLM calls, and stores changed frames in the volatile RAM ring buffer.
 func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
 	sess, err := o.store.GetSession(sessionID)
 	if err != nil {
@@ -218,13 +223,31 @@ func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegDa
 	if err := o.policy.CanAcceptFrame(sess.Mode); err != nil {
 		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
 	}
+	if err := o.frames.ValidateJPEG(jpegData); err != nil {
+		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
+	}
+
+	steps, _ := o.store.ListSteps(sessionID)
+	candidates := perception.BuildCandidateCatalog(sess.Goal, steps)
+
+	provisionalID := uuid.NewString()
+	analysis, _ := o.perception.AnalyzeFrame(ctx, sessionID, provisionalID, jpegData, candidates)
+
+	// Hito 2 deduplication: if scene is static (and we already have a baseline frame in RAM),
+	// skip storing redundant frames and do NOT emit repetitive events or VLM calls.
+	if analysis.StaticScene && !analysis.IsInitialFrame {
+		if latest, err := o.frames.Latest(sessionID); err == nil {
+			o.frames.RecordStaticSkip(sessionID)
+			return latest, o.frames.Stats(sessionID), nil
+		}
+	}
 
 	frame, err := o.frames.Push(sessionID, jpegData, capturedAt)
 	if err != nil {
 		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
 	}
 
-	obs, _ := o.store.AddObservation(session.Observation{
+	obsFrame, _ := o.store.AddObservation(session.Observation{
 		SessionID:       sessionID,
 		Timestamp:       frame.CapturedAt,
 		Kind:            session.EventFrameObserved,
@@ -235,10 +258,83 @@ func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegDa
 		Metadata: map[string]interface{}{
 			"size_bytes":        len(jpegData),
 			"persisted_to_disk": false,
+			"change_score":      analysis.ChangeScore,
 		},
 	})
+	o.broadcast(sessionID, "observation", obsFrame)
 
-	o.broadcast(sessionID, "observation", obs)
+	if analysis.SceneChanged {
+		o.frames.RecordSceneChange(sessionID)
+
+		summary := fmt.Sprintf("Cambio visual detectado (score=%.2f)", analysis.ChangeScore)
+		if analysis.IsInitialFrame {
+			summary = "Escena inicial establecida en memoria visual"
+		}
+		obsScene, _ := o.store.AddObservation(session.Observation{
+			SessionID:       sessionID,
+			Timestamp:       frame.CapturedAt,
+			Kind:            session.EventSceneChanged,
+			Source:          "opencv",
+			Confidence:      analysis.ChangeScore,
+			Summary:         summary,
+			EvidenceFrameID: frame.FrameID,
+			Metadata: map[string]interface{}{
+				"change_score":     analysis.ChangeScore,
+				"is_initial_frame": analysis.IsInitialFrame,
+				"provider_mode":    analysis.ProviderMode,
+			},
+		})
+		o.broadcast(sessionID, "observation", obsScene)
+
+		for _, det := range analysis.Detections {
+			obsDet, _ := o.store.AddObservation(session.Observation{
+				SessionID:       sessionID,
+				Timestamp:       frame.CapturedAt,
+				Kind:            session.EventObjectDetected,
+				Source:          "yolox",
+				Confidence:      det.Confidence,
+				Summary:         fmt.Sprintf("Objeto detectado: %s (score=%.2f)", det.Label, det.Confidence),
+				EvidenceFrameID: frame.FrameID,
+				Metadata: map[string]interface{}{
+					"label":  det.Label,
+					"bbox":   det.BBox,
+					"source": det.Source,
+				},
+			})
+			o.broadcast(sessionID, "observation", obsDet)
+		}
+
+		for _, match := range analysis.SemanticMatches {
+			obsMatch, _ := o.store.AddObservation(session.Observation{
+				SessionID:       sessionID,
+				Timestamp:       frame.CapturedAt,
+				Kind:            session.EventSemanticMatch,
+				Source:          "siglip2",
+				Confidence:      match.Confidence,
+				Summary:         fmt.Sprintf("Hipótesis visual coincidente: «%s» (score=%.2f)", match.Candidate, match.Confidence),
+				EvidenceFrameID: frame.FrameID,
+				Metadata: map[string]interface{}{
+					"candidate": match.Candidate,
+					"backend":   match.Backend,
+				},
+			})
+			o.broadcast(sessionID, "observation", obsMatch)
+		}
+	}
+
+	if !analysis.QualityOK {
+		obsQual, _ := o.store.AddObservation(session.Observation{
+			SessionID:       sessionID,
+			Timestamp:       frame.CapturedAt,
+			Kind:            session.EventVisualUncertain,
+			Source:          "opencv",
+			Confidence:      0.35,
+			Summary:         "Calidad de imagen baja detectada (posible desenfoque o baja iluminación)",
+			EvidenceFrameID: frame.FrameID,
+		})
+		o.broadcast(sessionID, "observation", obsQual)
+	}
+
 	return frame, o.frames.Stats(sessionID), nil
 }
 
@@ -288,7 +384,6 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 		reason = policy.TriggerAnalyzeNow
 	}
 
-	// If an inline frame is provided with the question/AnalyzeNow, store it in RAM first (unless paused)
 	var frameID string
 	var frameBytes []byte
 	if len(req.InlineJPEG) > 0 {
@@ -336,7 +431,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 		EvidenceFrameID: frameID,
 	})
 
-	// Build compact operational memory (SPEC.md section 7: do not resend entire unbounded history)
+	// Build compact operational memory (SPEC.md section 7)
 	steps, _ := o.store.ListSteps(sessionID)
 	var stepSummaries []string
 	for _, st := range steps {
@@ -350,7 +445,6 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 	allMsgs, _ := o.store.ListMessages(sessionID)
 	var recentHistory []string
 	startIdx := 0
-	// Keep up to the 6 messages prior to the current user message
 	if len(allMsgs) > 7 {
 		startIdx = len(allMsgs) - 7
 	}
@@ -364,6 +458,14 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 			snippet = snippet[:220] + "..."
 		}
 		recentHistory = append(recentHistory, fmt.Sprintf("%s: %s", m.Role, snippet))
+	}
+
+	// Include recent lightweight perception observations in operational memory (Hito 2)
+	recentObs, _ := o.store.ListObservations(sessionID, 5, 0)
+	for _, ob := range recentObs {
+		if ob.Kind == session.EventSemanticMatch || ob.Kind == session.EventObjectDetected || ob.Kind == session.EventSceneChanged {
+			recentHistory = append(recentHistory, fmt.Sprintf("percepción (%s): %s", ob.Source, ob.Summary))
+		}
 	}
 
 	vlmRes, vlmErr := o.ollama.Analyze(ctx, ollama.VisualQuery{

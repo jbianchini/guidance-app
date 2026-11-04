@@ -52,6 +52,8 @@ export interface FrameBufferStats {
   current_frames: number;
   frames_received: number;
   frames_discarded: number;
+  static_frames_skipped: number;
+  scene_changes_detected: number;
   latest_frame_id?: string;
   latest_captured_at?: string;
   latest_size_bytes: number;
@@ -74,6 +76,7 @@ export interface SessionDetail {
   steps: TaskStep[];
   messages: ConversationMessage[];
   observations: Observation[];
+  candidate_catalog: string[];
   telemetry: SessionTelemetry;
 }
 

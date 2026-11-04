@@ -498,3 +498,100 @@ body {
   border-radius: 6px;
   padding: 5px 8px;
 }
+
+.catalog-box {
+  background: #0d131c;
+  border: 1px solid #223044;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+
+.catalog-title {
+  margin-bottom: 6px;
+  color: #8b949e;
+}
+
+.catalog-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.catalog-chip {
+  background: #172334;
+  border: 1px solid #2b4263;
+  color: #a5d6ff;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.76rem;
+}
+
+.events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.event-row {
+  background: #0f1620;
+  border: 1px solid #243042;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.81rem;
+}
+
+.event-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: #8b949e;
+  margin-bottom: 3px;
+}
+
+.source-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+
+.source-opencv {
+  background: #1b3626;
+  color: #56d364;
+}
+
+.source-yolox {
+  background: #382812;
+  color: #e3b341;
+}
+
+.source-siglip2 {
+  background: #1d2a44;
+  color: #79c0ff;
+}
+
+.source-vlm {
+  background: #2e1f44;
+  color: #d2a8ff;
+}
+
+.source-user,
+.source-browser_capture {
+  background: #21262d;
+  color: #c9d1d9;
+}
+
+.kind-tag {
+  color: #58a6ff;
+  font-family: monospace;
+}
+
+.event-summary {
+  color: #e6edf3;
+}
+

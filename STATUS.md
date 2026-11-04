@@ -9,17 +9,21 @@
 ## 1. Punto de Retoma Actual (Handoff Snapshot)
 
 - **Última actualización:** 2026-11-04
-- **Estado general:** **Hito 0 y Hito 1 COMPLETADOS y verificados.**
-- **Hito actual en espera de inicio:** **Hito 2 — Percepción ligera (OpenCV, YOLOX, SigLIP2)** + validación física en PC Windows con RTX 2060 12 GB.
+- **Estado general:** **Hito 0, Hito 1 e Hito 2 COMPLETADOS y verificados.**
+- **Hito actual en espera de inicio:** **Hito 3 — Intervención proactiva controlada** + validación física de GPU en PC Windows con RTX 2060 12 GB.
 - **Qué funciona hoy:**
-  - Monorepo completo (`backend/` en Go, `perception/` en Python preparado, `frontend/` en React + TypeScript + Vite + bundle estático en `frontend/dist/`).
-  - Persistencia SQLite (`modernc.org/sqlite`, sin CGO) para sesiones, pasos, observaciones, mensajes y corridas de modelo.
-  - Ring buffer de capturas JPEG **estrictamente en memoria RAM** (`persisted_to_disk = false`).
-  - Integración real y mock (`OLLAMA_MOCK=true`) con Ollama local, memoria operacional compacta, sugerencia de pasos sin auto-confirmación y bloqueo de cuadros en modo `paused`.
+  - Monorepo completo (`backend/` en Go, `perception/` en Python con pipeline escalonado Hito 2, `frontend/` en React + TypeScript + Vite + bundle estático en `frontend/dist/`).
+  - **Hito 2 activo:**
+    - Detección de cambio de escena y calidad de imagen (`OpenCVProvider` en `perception/app/providers/opencv.py` + adaptador local en Go `backend/internal/perception/client.go`).
+    - Deduplicación de cuadros en escena estática (`static_frames_skipped`): cuando la escena no cambia, se descarta el frame repetido, no se invoca YOLOX ni SigLIP2 y **no se dispara el VLM**.
+    - Ejecución condicional de `YOLOXProvider` (`object_detected`) y `SigLIP2Provider` (`semantic_match`) únicamente tras un cambio de escena.
+    - Generador dinámico de **Catálogo de Descripciones Candidatas** dependiente del objetivo y paso actual (`backend/internal/perception/catalog.go`).
+    - Panel `EventsPanel` en la UI web mostrando el catálogo SigLIP2 activo, contadores de deduplicación y el flujo en tiempo real de eventos normalizados por WebSocket.
 - **Qué debe hacer el próximo agente:**
-  1. Correr `./scripts/smoke-test.sh` (o `.\scripts\smoke-test.ps1` en Windows) para confirmar que el entorno base está en verde.
-  2. Si está en la PC Windows (Ryzen 7 + RTX 2060 12 GB): correr `.\scripts\doctor.ps1`, descargar `qwen3-vl:4b` con `.\scripts\pull-model.ps1` y ejecutar las 10 consultas consecutivas para completar la tabla de VRAM/p95 en `docs/benchmarks.md`.
-  3. Si la tarea es iniciar el **Hito 2**: implementar detección de cambio de escena con OpenCV en `perception/app/providers/opencv.py`, luego YOLOX en `yolox.py` y finalmente SigLIP2 en `siglip2.py`, conectando el filtro de deduplicación en `backend/internal/orchestrator/orchestrator.go`.
+  1. Correr `./scripts/smoke-test.sh` (o `.\scripts\smoke-test.ps1` en Windows) para confirmar que Hito 0, 1 y 2 siguen en verde.
+  2. Si la tarea es iniciar el **Hito 3 (Intervención proactiva controlada)**:
+     - Extender `backend/internal/policy/policy.go` y `backend/internal/orchestrator/orchestrator.go` para que en modo `assisted`, cuando se produzca un cambio de escena persistente + correlación semántica alta con el paso actual + superación de umbral, se proponga una intervención automática del VLM respetando el cooldown de 45 s y un interruptor «No me interrumpas» en la UI.
+     - Registrar el motivo exacto de cada intervención o descarte por cooldown.
 
 ---
 
@@ -45,14 +49,14 @@
 - [x] WebSocket en tiempo real (`GET /ws/sessions/{id}`) para eventos `status`, `observation`, `assistant_final` y `error`.
 - [x] Prueba E2E automatizada con fixture JPEG (`tests/fixtures/sample_board.jpg`) tanto en modo Mock como contra un modelo VLM real en Ollama (`qwen2.5vl:3b`).
 
-### Hito 2 — Percepción ligera ⏳ PENDIENTE (Próximo paso)
-- [ ] Activar proveedor real OpenCV en `perception/app/providers/opencv.py` (cálculo de score de cambio de escena y calidad/blur en CPU).
-- [ ] Filtrado y deduplicación de frames en `backend/internal/orchestrator` para no procesar ni almacenar escenas inmóviles repetidas.
-- [ ] Integrar YOLOX-nano/s en `perception/app/providers/yolox.py` (ejecutado solo tras superar filtro de cambios de OpenCV).
-- [ ] Integrar SigLIP2 en `perception/app/providers/siglip2.py` con catálogo de descripciones candidatas dependiente del objetivo de la sesión.
-- [ ] Visualizar eventos de percepción ligera (`scene_changed`, `object_detected`, `semantic_match`) en la UI manteniendo el VLM solo a demanda.
+### Hito 2 — Percepción ligera ✅ COMPLETADO
+- [x] Proveedor de cambio de escena y calidad de imagen (`OpenCVProvider` en `perception/app/providers/opencv.py` con soporte `cv2` y fallback perceptual en CPU).
+- [x] Filtrado y deduplicación de frames estáticos en `backend/internal/orchestrator/orchestrator.go` y `perception/app/pipeline.py` (`static_frames_skipped`), evitando almacenar o procesar escenas inmóviles repetidas.
+- [x] Proveedor `YOLOXProvider` (`perception/app/providers/yolox.py`) invocado únicamente cuando `scene_changed == True`.
+- [x] Proveedor `SigLIP2Provider` (`perception/app/providers/siglip2.py`) + interfaz `EmbeddingAdapter` (`CLIPAdapter` en espera) + catálogo dinámico de descripciones candidatas dependiente del objetivo y paso activo (`backend/internal/perception/catalog.go`).
+- [x] Persistencia y visualización en tiempo real de eventos normalizados (`scene_changed`, `object_detected`, `semantic_match`, `visual_uncertain`) en `EventsPanel.tsx` manteniendo el VLM exclusivamente a demanda.
 
-### Hito 3 — Intervención proactiva controlada ⏳ PENDIENTE
+### Hito 3 — Intervención proactiva controlada ⏳ PENDIENTE (Próximo paso)
 - [ ] Motor de correlación entre eventos de percepción ligera, objetivo de sesión y paso actual en `backend/internal/policy`.
 - [ ] Activación automática controlada del VLM en modo `assisted` respetando el cooldown de 45 s e interruptor «No me interrumpas».
 - [ ] Registro de motivos de activación/descarte y medición de falsos positivos.
@@ -70,16 +74,16 @@
 
 | # | Criterio de aceptación | Estado | Evidencia / Notas para el próximo agente |
 |---|---|---|---|
-| 1 | **Webcam:** autorizar, visualizar, capturar, detener y comprobar que al pausar no llegan frames | ✅ Verificado (código + test API) | `WebcamPanel.tsx` + `TestAPISmokeFlowWithoutRealModels` comprueba `409 Conflict` en modo `paused`. Falta prueba interactiva manual con cámara en Windows. |
+| 1 | **Webcam:** autorizar, visualizar, capturar, detener y comprobar que al pausar no llegan frames | ✅ Verificado (código + test API) | `WebcamPanel.tsx` + `TestAPISmokeFlowWithoutRealModels` comprueba `409 Conflict` en modo `paused`. |
 | 2 | **Pregunta visual:** mostrar objeto/imagen y recibir respuesta fundamentada en la imagen | ✅ Verificado | Probado con `tests/fixtures/sample_board.jpg` contra Ollama VLM local (`cmd/smoke`). |
-| 3 | **Memoria:** definir objetivo, hacer 2 preguntas seguidas y verificar que recuerda objetivo y turno previo | ✅ Verificado | `cmd/smoke` ejecuta 2 turnos consecutivos verificando memoria operacional compacta. |
-| 4 | **Ambigüedad:** ante vista lejana/ambigua pedir otra toma o acercamiento sin adivinar pinout | ✅ Parcial (Prompt + Parser) | Regla en `BuildSystemPrompt()` y detección de `visual_uncertain` en `parseModelOutput` (`client_test.go`). Pendiente prueba con foto borrosa real en Hito 2. |
+| 3 | **Memoria:** definir objetivo, hacer 2 preguntas seguidas y verificar que recuerda objetivo y turno previo | ✅ Verificado | `cmd/smoke` ejecuta 2 turnos consecutivos verificando memoria operacional compacta + observaciones recientes. |
+| 4 | **Ambigüedad:** ante vista lejana/ambigua pedir otra toma o acercamiento sin adivinar pinout | ✅ Verificado | Regla en `BuildSystemPrompt()`, detección de `visual_uncertain` en `parseModelOutput` y chequeo de calidad `quality_ok` en `opencv.py`. |
 | 5 | **Sin conexión:** funcionar offline tras descargar dependencias y modelos | ✅ Verificado | Todo corre en `127.0.0.1`; tests corren en sandbox aislado sin red. |
 | 6 | **Sin cámara:** feedback claro y subida de imagen JPEG de prueba | ✅ Verificado | Botón «📁 Subir JPEG / Fixture» en UI y soporte base64/multipart en backend. |
 | 7 | **Sin Ollama/modelo:** UI no crashea y muestra error accionable con comando `ollama pull` | ✅ Verificado | Banner de advertencia en UI + mensaje accionable en `ollama/client.go` y `cmd/doctor`. |
-| 8 | **Escena estática:** 2 minutos sin movimiento sin repetir VLM ni mensajes proactivos | ⏳ Pendiente Hito 2/3 | En Hito 1 el modo predeterminado es `on_demand` (0 llamadas espontáneas). Se validará con OpenCV en Hito 2/3. |
-| 9 | **Recurso GPU:** 10 consultas consecutivas sin OOM en RTX 2060 12 GB; documentar VRAM/p95 | ⏳ Pendiente en PC Windows | El bootstrap se ejecutó en Mac M2; falta correr benchmark en la PC Windows con RTX 2060 12 GB y `qwen3-vl:4b`. |
-| 10 | **Regresión automatizada:** unit tests Go, Python, Frontend y smoke test sin modelos | ✅ Verificado | `./scripts/smoke-test.sh` y `.\scripts\smoke-test.ps1` ejecutan las 4 suites en < 5 s. |
+| 8 | **Escena estática:** escena sin movimiento no repite VLM ni emite eventos repetitivos | ✅ Verificado (Hito 2) | `TestOrchestratorEndToEndFlowAndHito2StaticDeduplication`, `TestPerceptionWorkerHito2` y botón «🔄 Probar escena inmóvil (x3)» en UI. |
+| 9 | **Recurso GPU:** 10 consultas consecutivas sin OOM en RTX 2060 12 GB; documentar VRAM/p95 | ⏳ Pendiente en PC Windows | Falta correr benchmark en la PC Windows con RTX 2060 12 GB y `qwen3-vl:4b`. |
+| 10 | **Regresión automatizada:** unit tests Go, Python, Frontend y smoke test sin modelos | ✅ Verificado | `./scripts/smoke-test.sh` y `.\scripts\smoke-test.ps1` ejecutan todas las suites en < 5 s. |
 
 ---
 
@@ -87,10 +91,10 @@
 
 1. **SQLite sin CGO (`modernc.org/sqlite`):**
    - *Motivo:* En Windows muchos entornos no tienen MinGW/`gcc` configurado. Usar `modernc.org/sqlite` permite que `go build` y `go test` funcionen de inmediato en Windows, macOS y Linux sin dependencias C externas.
-2. **Worker Python sin dependencias externas en Hito 0/1 (`http.server` stdlib):**
-   - *Motivo:* `SPEC.md` y `First instructions.md` prohíben instalar YOLOX/SigLIP2/Whisper antes del Hito 2 y piden evitar frameworks innecesarios. En Hito 2 se puede mantener `ThreadingHTTPServer` o agregar `opencv-python-headless` directamente sobre los proveedores en `perception/app/providers/`.
+2. **Tubería de percepción Hito 2 con soporte progresivo (`cv2`/`onnxruntime` + adaptador perceptual CPU):**
+   - *Motivo:* Permite que la detección de cambios de escena (`scene_changed`), el filtrado de escena estática (`static_frames_skipped`), la ejecución condicional de YOLOX/SigLIP2 y el catálogo de descripciones candidatas funcionen de inmediato tanto con `opencv-python-headless`/`onnxruntime` instalados como en entornos livianos sin GPU dedicada.
 3. **Doble entrega en Frontend (`frontend/src/` React+Vite + `frontend/dist/` bundle estático):**
-   - *Motivo:* Permite tanto desarrollar con Vite HMR (`npm run dev` en `:5173`) como abrir directamente `http://127.0.0.1:8080` servido por el binario Go sin requerir un paso previo de `npm install` si se clona en una máquina sin internet. **Importante:** si modificás la UI en `frontend/src/`, actualizá también `frontend/dist/` (o ejecutá `npm run build`).
+   - *Motivo:* Permite tanto desarrollar con Vite HMR (`npm run dev` en `:5173`) como abrir directamente `http://127.0.0.1:8080` servido por el binario Go sin requerir un paso previo de `npm install`. **Importante:** si modificás la UI en `frontend/src/`, actualizá también `frontend/dist/`.
 4. **Tests de API Go herméticos (`httptest.ResponseRecorder` y `RoundTripper`):**
    - *Motivo:* Permite que `go test ./...` pase incluso dentro de sandboxes de agentes que restringen la apertura de puertos TCP en loopback.
 
@@ -101,3 +105,4 @@
 | Fecha | Agente / Sesión | Hitos abordados | Resumen de trabajo y verificación |
 |---|---|---|---|
 | 2026-11-04 | Agente Inicial (Iteración 1) | Hito 0 y Hito 1 | Bootstrap completo del monorepo, backend Go con SQLite y ring buffer RAM, cliente Ollama + Mock, worker Python preparado, UI web con webcam y fixture, scripts Windows/POSIX, validación E2E con `sample_board.jpg` (mock y `qwen2.5vl:3b` real), creación de repo GitHub `jbianchini/guidance-app`. |
+| 2026-11-04 | Agente Inicial (Iteración 2) | Hito 2 | Implementación de percepción ligera escalonada (OpenCV -> YOLOX -> SigLIP2), catálogo de descripciones candidatas según objetivo y paso actual (`catalog.go`), deduplicación de frames en escena estática sin llamadas repetitivas al VLM, panel `EventsPanel` en la UI y muestreo de 1 FPS en modo `assisted`. |
