@@ -107,3 +107,9 @@
 | 2026-11-04 | Agente Inicial (Iteración 1) | Hito 0 y Hito 1 | Bootstrap completo del monorepo, backend Go con SQLite y ring buffer RAM, cliente Ollama + Mock, worker Python preparado, UI web con webcam y fixture, scripts Windows/POSIX, validación E2E con `sample_board.jpg` (mock y `qwen2.5vl:3b` real), creación de repo GitHub `jbianchini/guidance-app`. |
 | 2026-11-04 | Agente Inicial (Iteración 2) | Hito 2 | Implementación de percepción ligera escalonada (OpenCV -> YOLOX -> SigLIP2), catálogo de descripciones candidatas según objetivo y paso actual (`catalog.go`), deduplicación de frames en escena estática sin llamadas repetitivas al VLM, panel `EventsPanel` en la UI y muestreo de 1 FPS en modo `assisted`. |
 | 2026-11-04 | Agente Inicial (Hotfix UX + VLM) | Hito 1/2 | Corrección de sesión limpia sin objetivo impuesto, auto-scroll al final del chat, captura automática de webcam al enviar mensajes, bloqueo previo si no hay imagen cargada y envío de historial multi-turno real en `/api/chat` para evitar que modelos pequeños (`qwen2.5vl:3b`) repitan respuestas previas sin cámara por *in-context repetition*. |
+
+## App nativa para iPhone
+
+- Primera versión de la API móvil optativa con HTTPS, QR de un solo uso, identidad persistente y credenciales revocables. El acceso web existente conserva su configuración.
+- Cliente SwiftUI con cámara trasera, consultas puntuales por chat, dictado local y lectura en voz alta. La instalación de iOS requiere Xcode y firma.
+- Verificación local con `go test ./...`, compilación cruzada de Windows y análisis sintáctico de Swift. Pendientes la compilación con el SDK de iOS, prueba física, reconexión tras cambio de IP y observación continua.

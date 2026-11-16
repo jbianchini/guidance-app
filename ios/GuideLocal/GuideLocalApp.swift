@@ -1,0 +1,339 @@
+import AVFoundation
+import Speech
+import SwiftUI
+import UIKit
+
+@main
+struct GuideLocalApp: App {
+    var body: some Scene {
+        WindowGroup { GuideView() }
+    }
+}
+
+struct ChatMessage: Decodable, Identifiable {
+    let id: String
+    let role: String
+    let content: String
+}
+
+@MainActor
+final class GuideModel: ObservableObject {
+    @Published var device = Device.load()
+    @Published var draft = ""
+    @Published var error: String?
+    @Published var messages: [ChatMessage] = []
+    @Published var cameraOn = false
+    @Published var scanning = false
+    @Published var busy = false
+    @Published var listening = false
+
+    let camera = Camera()
+    private let voice = AVSpeechSynthesizer()
+    private var audio: AVAudioEngine?
+    private var recognition: SFSpeechRecognitionTask?
+    private var audioRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var dictationID: UUID?
+    private var mediaGeneration = UUID()
+    private var connection: PinnedConnection?
+    private var sessionID: String?
+
+    func scan() async {
+        guard !scanning, !busy else { return }
+        error = nil
+        scanning = true
+        do {
+            try await camera.start { [weak self] code in
+                guard let self, self.scanning else { return }
+                Task { await self.pair(code) }
+            }
+        } catch {
+            scanning = false
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func pair(_ rawCode: String) async {
+        scanning = false
+        camera.stop()
+        busy = true
+        defer { busy = false }
+        do {
+            guard let code = try? JSONDecoder().decode(PairingCode.self, from: Data(rawCode.utf8)) else {
+                throw ConnectionError.invalidCode
+            }
+            let link = try PinnedConnection(address: code.address, fingerprint: code.fingerprint)
+            defer { link.close() }
+            struct Reply: Decodable { let token: String }
+            let reply: Reply = try await link.post("mobile/pair", body: ["code": code.code])
+            let paired = Device(address: code.address, fingerprint: code.fingerprint, token: reply.token)
+            try paired.save()
+            device = paired
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func toggleCamera() async {
+        if cameraOn {
+            mediaGeneration = UUID()
+            camera.stop()
+            cameraOn = false
+            return
+        }
+        do { try await openCamera() }
+        catch { self.error = error.localizedDescription }
+    }
+
+    private func openCamera() async throws {
+        let generation = mediaGeneration
+        try await camera.start()
+        guard generation == mediaGeneration else {
+            camera.stop()
+            throw CancellationError()
+        }
+        cameraOn = true
+    }
+
+    func send() async {
+        let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !listening, !question.isEmpty, let device else { return }
+        busy = true
+        error = nil
+        draft = ""
+        let message = ChatMessage(id: UUID().uuidString, role: "user", content: question)
+        messages.append(message)
+        defer { busy = false }
+
+        do {
+            if !cameraOn { try await openCamera() }
+            let generation = mediaGeneration
+            let photo = try await camera.capture()
+            guard generation == mediaGeneration else { throw CancellationError() }
+            let jpeg = try resizedJPEG(photo)
+            let link = try connection ?? PinnedConnection(address: device.address, fingerprint: device.fingerprint)
+            connection = link
+            if sessionID == nil {
+                struct Session: Decodable {
+                    struct Info: Decodable { let id: String }
+                    let session: Info
+                }
+                let created: Session = try await link.post("api/sessions", body: [
+                    "goal": "Asistencia visual en vivo", "mode": "on_demand"
+                ], token: device.token)
+                sessionID = created.session.id
+            }
+            guard let id = sessionID, generation == mediaGeneration else { throw CancellationError() }
+            struct Reply: Decodable { let assistant_message: ChatMessage }
+            let reply: Reply = try await link.post("api/sessions/\(id)/ask", body: [
+                "question": question, "image_base64": jpeg.base64EncodedString(),
+                "capture_timestamp": ISO8601DateFormatter().string(from: Date())
+            ], token: device.token)
+            messages.append(reply.assistant_message)
+            if mediaGeneration == generation, !listening { speak(reply.assistant_message.content) }
+        } catch {
+            messages.removeAll { $0.id == message.id }
+            draft = [question, draft].filter { !$0.isEmpty }.joined(separator: " ")
+            if !(error is CancellationError) { self.error = error.localizedDescription }
+        }
+    }
+
+    private func resizedJPEG(_ data: Data) throws -> Data {
+        guard let image = UIImage(data: data) else { throw CameraError.unavailable }
+        let scale = min(1, 1280 / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.82) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    func dictate() async {
+        if listening {
+            finishDictation()
+            return
+        }
+        guard dictationID == nil else { return }
+        error = nil
+        let id = UUID()
+        dictationID = id
+        let permission = await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
+        }
+        guard dictationID == id else { return }
+        guard permission == .authorized, await AVAudioApplication.requestRecordPermission() else {
+            dictationID = nil
+            error = "Permití el micrófono y el reconocimiento de voz en Ajustes."
+            return
+        }
+        guard dictationID == id else { return }
+        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "es-AR"))
+        guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+            dictationID = nil
+            error = "El dictado local en español no está disponible en este iPhone."
+            return
+        }
+
+        voice.stopSpeaking(at: .immediate)
+        let engine = AVAudioEngine()
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        let original = draft
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else { throw CameraError.unavailable }
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
+            audio = engine
+            audioRequest = request
+            try engine.start()
+            listening = true
+            recognition = recognizer.recognitionTask(with: request) { [weak self] result, failure in
+                Task { @MainActor in
+                    guard let self, self.dictationID == id else { return }
+                    if let result {
+                        self.draft = [original, result.bestTranscription.formattedString]
+                            .filter { !$0.isEmpty }.joined(separator: " ")
+                    }
+                    if result?.isFinal == true || failure != nil {
+                        if failure != nil && result == nil && self.draft == original {
+                            self.error = "No se pudo transcribir. Probá de nuevo."
+                        }
+                        self.stopDictation()
+                    }
+                }
+            }
+        } catch {
+            stopDictation()
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func finishDictation() {
+        if let audio {
+            audio.stop()
+            audio.inputNode.removeTap(onBus: 0)
+            self.audio = nil
+        }
+        audioRequest?.endAudio()
+        recognition?.finish()
+    }
+
+    private func stopDictation() {
+        let hadAudio = audioRequest != nil || audio != nil
+        dictationID = nil
+        finishDictation()
+        recognition?.cancel()
+        recognition = nil
+        audioRequest = nil
+        listening = false
+        if hadAudio { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    }
+
+    private func speak(_ text: String) {
+        voice.stopSpeaking(at: .immediate)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "es-AR") ?? AVSpeechSynthesisVoice(language: "es-ES")
+        utterance.rate = 0.58
+        voice.speak(utterance)
+    }
+
+    func suspendMedia() {
+        mediaGeneration = UUID()
+        camera.stop()
+        cameraOn = false
+        scanning = false
+        stopDictation()
+        voice.stopSpeaking(at: .immediate)
+    }
+
+    func disconnect() {
+        suspendMedia()
+        connection?.close()
+        connection = nil
+        sessionID = nil
+        Device.remove()
+        device = nil
+        messages = []
+        draft = ""
+        error = nil
+    }
+}
+
+@MainActor
+struct GuideView: View {
+    @StateObject private var model = GuideModel()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        NavigationStack {
+            VStack {
+                if model.scanning || model.cameraOn {
+                    CameraPreview(session: model.camera.session)
+                        .frame(height: 190)
+                        .clipShape(.rect(cornerRadius: 12))
+                }
+                if model.device == nil {
+                    Text("Abrí «Emparejar iPhone» en la PC y escaneá el QR.")
+                    Button(model.scanning ? "Cancelar" : "Escanear QR") {
+                        if model.scanning { model.suspendMedia() }
+                        else { Task { await model.scan() } }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.busy)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            ForEach(model.messages) { message in
+                                Text(message.content)
+                                    .padding(10)
+                                    .background(.thinMaterial, in: .rect(cornerRadius: 12))
+                                    .frame(maxWidth: .infinity, alignment: message.role == "user" ? .trailing : .leading)
+                            }
+                            if model.busy { ProgressView("Pensando…") }
+                        }
+                        .scrollTargetLayout()
+                    }
+                    .defaultScrollAnchor(.bottom)
+                    HStack {
+                        Button(model.listening ? "Detener" : "Dictar", systemImage: "mic") {
+                            Task { await model.dictate() }
+                        }.labelStyle(.iconOnly)
+                        .accessibilityLabel(model.listening ? "Detener dictado" : "Dictar")
+                        .disabled(model.busy)
+                        TextField("Escribí o dictá", text: $model.draft, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .disabled(model.listening)
+                        Button("Enviar", systemImage: "arrow.up.circle.fill") {
+                            Task { await model.send() }
+                        }.labelStyle(.iconOnly)
+                        .disabled(model.busy || model.listening || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                if let error = model.error {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                }
+            }
+            .padding()
+            .navigationTitle("GuideLocal")
+            .toolbar {
+                if model.device != nil {
+                    Button(model.cameraOn ? "Apagar cámara" : "Prender cámara",
+                           systemImage: model.cameraOn ? "video.slash" : "video") {
+                        Task { await model.toggleCamera() }
+                    }.labelStyle(.iconOnly)
+                    .disabled(model.busy && !model.cameraOn)
+                    Button("Desvincular", systemImage: "link.badge.minus") { model.disconnect() }
+                        .labelStyle(.iconOnly)
+                        .disabled(model.busy)
+                }
+            }
+            .onChange(of: phase) { _, value in
+                if value == .background { model.suspendMedia() }
+            }
+        }
+    }
+}

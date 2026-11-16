@@ -4,14 +4,17 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"guidelocal/backend/internal/api"
 	"guidelocal/backend/internal/config"
+	"guidelocal/backend/internal/mobile"
 	"guidelocal/backend/internal/ollama"
 	"guidelocal/backend/internal/orchestrator"
 	"guidelocal/backend/internal/perception"
@@ -47,6 +50,27 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	var mobileServer *http.Server
+	if listen := os.Getenv("GUIDELOCAL_MOBILE_LISTEN"); listen != "" {
+		listener, err := net.Listen("tcp", listen)
+		if err != nil {
+			slog.Error("mobile listener", "error", err)
+			os.Exit(1)
+		}
+		gateway, err := mobile.Open(filepath.Join(filepath.Dir(cfg.SQLitePath), "mobile"), os.Getenv("GUIDELOCAL_MOBILE_ORIGIN"))
+		if err != nil {
+			slog.Error("mobile identity", "error", err)
+			os.Exit(1)
+		}
+		httpServer.Handler = gateway.Local(httpServer.Handler)
+		mobileServer = &http.Server{Handler: gateway.Remote(srv.Handler()), TLSConfig: gateway.TLS, ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			if err := mobileServer.ServeTLS(listener, "", ""); err != nil && err != http.ErrServerClosed {
+				slog.Error("mobile HTTPS server", "error", err)
+			}
+		}()
+	}
+
 	slog.Info("starting GuideLocal backend server",
 		"addr", "http://"+addr,
 		"sqlite_path", cfg.SQLitePath,
@@ -64,6 +88,9 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = httpServer.Shutdown(ctx)
+		if mobileServer != nil {
+			_ = mobileServer.Shutdown(ctx)
+		}
 	}()
 
 	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
