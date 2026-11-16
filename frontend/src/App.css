@@ -236,6 +236,10 @@ body {
   object-fit: contain;
 }
 
+.webcam-video.visible {
+  transform: scaleX(-1);
+}
+
 .webcam-video.hidden {
   display: none;
 }

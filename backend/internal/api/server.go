@@ -225,7 +225,11 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	frame, stats, err := s.orch.IngestFrame(r.Context(), id, jpegBytes, capturedAt)
+	ingest := s.orch.IngestFrame
+	if r.URL.Query().Get("assisted") == "true" {
+		ingest = s.orch.IngestAssistedFrame
+	}
+	frame, stats, err := ingest(r.Context(), id, jpegBytes, capturedAt)
 	if err != nil {
 		writeDomainError(w, err)
 		return

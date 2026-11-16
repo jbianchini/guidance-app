@@ -1,3 +1,5 @@
+import { createVisualLevel } from './visual-level.js';
+
 // GuideLocal standalone local bundle (served directly by Go backend at http://127.0.0.1:8080)
 const root = document.getElementById('root');
 
@@ -12,17 +14,30 @@ const state = {
   health: null,
   sessions: [],
   current: null,
-  goalInput: '',
   draftQuestion: '',
-  draftStep: '',
   cameraActive: false,
   isThinking: false,
+  pendingQuestion: null,
   errorBanner: null,
-  statusNote: 'Iniciá la webcam o subí una imagen para empezar.',
+  statusNote: 'La cámara se enciende al enviar un mensaje.',
   previewDataUrl: null,
   stream: null,
   ws: null,
 };
+
+let levelActive = false;
+let levelMessages = [];
+const visualLevel = createVisualLevel(persistentVideoEl, (content) => {
+  const message = { id: crypto.randomUUID(), role: 'assistant', content, created_at: new Date().toISOString() };
+  levelMessages.push(message);
+  speakReply(message);
+  render();
+});
+
+function stopVisualLevel() {
+  levelActive = false;
+  visualLevel.stop();
+}
 
 async function apiRequest(path, options = {}) {
   const res = await fetch(path, {
@@ -49,14 +64,66 @@ async function refreshHealth() {
 async function loadSession(id) {
   try {
     state.current = await apiRequest(`/api/sessions/${encodeURIComponent(id)}`);
-    const g = state.current.session.goal;
-    state.goalInput = g === 'Asistencia visual en vivo' || g === 'Sesión de asistencia visual general' ? '' : g;
-    connectWS(id);
+    if (state.wsSessionId !== id) connectWS(id);
     render();
   } catch (err) {
     state.errorBanner = err.message;
     render();
   }
+}
+
+const spokenMessages = new Set();
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dictation = null;
+
+function toggleDictation() {
+  if (dictation) {
+    dictation.stop();
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'es-AR';
+  recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript.trim();
+    state.draftQuestion = [state.draftQuestion.trim(), transcript].filter(Boolean).join(' ');
+  };
+  recognition.onerror = ({ error }) => {
+    if (error === 'aborted') return;
+    state.errorBanner = error === 'not-allowed'
+      ? 'Permití el acceso al micrófono para dictar.'
+      : error === 'no-speech'
+        ? 'No se escuchó ninguna palabra. Probá de nuevo.'
+        : 'No se pudo transcribir. Revisá el micrófono y la conexión.';
+    render();
+  };
+  recognition.onend = () => {
+    dictation = null;
+    render();
+    document.getElementById('input-question')?.focus();
+  };
+
+  window.speechSynthesis?.cancel();
+  try {
+    recognition.start();
+    dictation = recognition;
+    state.errorBanner = null;
+  } catch {
+    state.errorBanner = 'No se pudo iniciar el dictado en este navegador.';
+  }
+  render();
+}
+
+function speakReply(message) {
+  if (message?.role !== 'assistant' || !message.id || !message.content?.trim() ||
+      dictation || spokenMessages.has(message.id) || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+
+  const utterance = new SpeechSynthesisUtterance(message.content);
+  utterance.lang = 'es-AR';
+  utterance.rate = 1.3;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+  spokenMessages.add(message.id);
 }
 
 function connectWS(sessionId) {
@@ -66,22 +133,16 @@ function connectWS(sessionId) {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(`${proto}//${location.host}/ws/sessions/${encodeURIComponent(sessionId)}`);
   ws.onmessage = (ev) => {
+    if (state.ws !== ws || state.current?.session.id !== sessionId) return;
     try {
       const msg = JSON.parse(ev.data);
       if (msg.type === 'status' && msg.payload) {
         state.isThinking = msg.payload.state === 'thinking';
         render();
-      } else if (msg.type === 'observation' && msg.payload) {
-        if (state.current && state.current.session.id === sessionId) {
-          const exists = (state.current.observations || []).some((o) => o.event_id === msg.payload.event_id);
-          if (!exists) {
-            state.current.observations = [msg.payload, ...(state.current.observations || [])].slice(0, 30);
-            render();
-          }
-        }
       } else if (msg.type === 'assistant_final') {
         state.isThinking = false;
-        loadSession(sessionId);
+        speakReply(msg.payload?.message);
+        if (!state.pendingQuestion?.sending) loadSession(sessionId);
       } else if (msg.type === 'error' && msg.payload?.error) {
         state.isThinking = false;
         state.errorBanner = msg.payload.error;
@@ -90,6 +151,7 @@ function connectWS(sessionId) {
     } catch {}
   };
   state.ws = ws;
+  state.wsSessionId = sessionId;
 }
 
 function escapeHtml(str) {
@@ -112,10 +174,9 @@ function render() {
 
   // Preserve current draft text before re-rendering
   const activeId = document.activeElement?.id;
-  const qEl = document.getElementById('input-question');
-  if (qEl) state.draftQuestion = qEl.value;
-  const sEl = document.getElementById('input-new-step');
-  if (sEl) state.draftStep = sEl.value;
+  const selection = activeId === 'input-question'
+    ? [document.activeElement.selectionStart, document.activeElement.selectionEnd, document.activeElement.selectionDirection]
+    : null;
 
   const h = state.health;
   const cur = state.current;
@@ -125,18 +186,21 @@ function render() {
   const fb = tel?.frame_buffer;
   const ollamaOk = h?.ollama?.reachable && h?.ollama?.model_installed;
 
+  const thinking = state.isThinking || state.pendingQuestion?.sending;
   let pillText = 'En espera';
   let pillClass = 'state-idle';
   if (state.errorBanner) { pillText = '⚠ Atención requerida'; pillClass = 'state-error'; }
-  else if (state.isThinking) { pillText = '🧠 Analizando imagen...'; pillClass = 'state-thinking'; }
+  else if (thinking) { pillText = '🧠 Analizando imagen...'; pillClass = 'state-thinking'; }
   else if (isPaused) { pillText = '⏸ Observación pausada'; pillClass = 'state-paused'; }
-  else if (state.cameraActive) { pillText = '👁 Viendo cámara'; pillClass = 'state-watching'; }
+  else if (state.cameraActive && mode === 'assisted') { pillText = 'Observando'; pillClass = 'state-watching'; }
 
-  const steps = cur?.steps || [];
-  const confirmedCount = steps.filter((s) => s.status === 'confirmed' && s.confirmed_by_user).length;
-  const messages = cur?.messages || [];
-  const observations = cur?.observations || [];
-  const catalog = cur?.candidate_catalog || [];
+  const savedMessages = cur?.messages || [];
+  const pending = state.pendingQuestion;
+  const messages = pending && pending.sessionId === cur?.session.id &&
+    !savedMessages.some((m) => m.role === 'user' && m.content === pending.content && !pending.previousIds.has(m.id))
+    ? [...savedMessages, pending]
+    : savedMessages;
+  const chatMessages = [...messages, ...levelMessages].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 
   root.innerHTML = `
     <div class="app-shell">
@@ -195,30 +259,6 @@ function render() {
           : ''
       }
 
-      <section class="session-bar">
-        <div class="goal-form">
-          <label for="goal-input"><strong>¿Qué estás haciendo? (opcional):</strong></label>
-          <input
-            id="goal-input"
-            type="text"
-            value="${escapeHtml(state.goalInput)}"
-            placeholder="Escribí tu objetivo (ej: conectar un equipo, revisar un objeto) o dejalo libre..."
-          />
-          <button type="button" class="btn btn-secondary" id="btn-save-goal">Definir objetivo</button>
-          <button type="button" class="btn btn-outline" id="btn-new-session">+ Limpiar / Nueva sesión</button>
-        </div>
-        <div class="mode-controls">
-          <span><strong>Modo:</strong></span>
-          <div class="btn-group">
-            <button type="button" class="btn-mode ${mode === 'on_demand' ? 'active' : ''}" data-mode="on_demand">A demanda</button>
-            <button type="button" class="btn-mode ${mode === 'assisted' ? 'active' : ''}" data-mode="assisted">Asistido (1 FPS)</button>
-            <button type="button" class="btn-mode btn-pause ${mode === 'paused' ? 'active' : ''}" data-mode="${mode === 'paused' ? 'on_demand' : 'paused'}">
-              ${mode === 'paused' ? '▶ Reanudar observación' : '⏸ Pausar observación'}
-            </button>
-          </div>
-        </div>
-      </section>
-
       <main class="workspace-grid">
         <div class="left-column">
           <section class="panel webcam-panel">
@@ -241,18 +281,18 @@ function render() {
                 !state.cameraActive && !state.previewDataUrl
                   ? `<div class="viewport-placeholder">
                       <p>📷 Cámara apagada</p>
-                      <p class="muted">Tocá <strong>«🎥 Iniciar Webcam»</strong> o <strong>«📁 Subir JPEG»</strong> para mostrarle algo al asistente.</p>
+                      <p class="muted">Enviá un mensaje para encenderla o subí una imagen.</p>
                     </div>`
                   : ''
               }
             </div>
+            ${levelActive ? '<p id="visual-level-status" role="status"></p>' : ''}
             <div class="controls-row">
               <button type="button" class="btn ${state.cameraActive ? 'btn-danger' : 'btn-secondary'}" id="btn-toggle-cam">
                 ${state.cameraActive ? '⏹ Detener Webcam' : '🎥 Iniciar Webcam'}
               </button>
-              <button type="button" class="btn btn-primary" id="btn-analyze-now" ${isPaused || state.isThinking ? 'disabled' : ''}>
-                🔍 Analizar ahora lo que ve la cámara
-              </button>
+              ${state.cameraActive ? `<button type="button" class="btn btn-secondary" id="btn-level">${levelActive ? 'Cerrar nivel' : 'Nivel visual'}</button>` : ''}
+              ${levelActive ? '<button type="button" class="btn btn-outline" id="btn-calibrate-level">Volver a calibrar</button>' : ''}
               <label class="btn btn-outline">
                 📁 Subir JPEG
                 <input type="file" id="file-fixture" accept="image/jpeg,image/png" style="display:none" />
@@ -260,72 +300,6 @@ function render() {
             </div>
           </section>
 
-          <section class="panel steps-panel">
-            <div class="panel-header">
-              <h2>Pasos de tu Tarea</h2>
-              <span>${confirmedCount}/${steps.length} confirmados</span>
-            </div>
-            ${
-              steps.length === 0
-                ? `<p class="muted">Aún no hay pasos cargados. Podés agregarlos abajo o pedirle al asistente que te arme una guía paso a paso.</p>`
-                : `<ul class="steps-list">
-                    ${steps
-                      .map(
-                        (st) => `
-                      <li class="step-item step-${escapeHtml(st.status)}">
-                        <div class="step-info">
-                          <span class="step-order">#${st.step_order}</span>
-                          <span class="step-title">${escapeHtml(st.title)}</span>
-                          <span class="step-origin">(${escapeHtml(st.source)})</span>
-                        </div>
-                        <div class="step-actions">
-                          ${
-                            st.status !== 'confirmed'
-                              ? `<button type="button" class="btn-small btn-confirm" data-confirm-step="${escapeHtml(st.id)}">✓ Confirmar</button>`
-                              : `<span class="confirmed-label">✓ Confirmado</span>`
-                          }
-                        </div>
-                      </li>`,
-                      )
-                      .join('')}
-                  </ul>`
-            }
-            <form class="step-form" id="form-add-step">
-              <input type="text" id="input-new-step" value="${escapeHtml(state.draftStep)}" placeholder="Agregar un paso a tu lista..." />
-              <button type="submit" class="btn btn-secondary">+ Paso</button>
-            </form>
-          </section>
-
-          <section class="panel events-panel">
-            <div class="panel-header">
-              <h2>Monitor Automático de Escena (Filtro de movimiento)</h2>
-              <span class="status-caption">Escenas nuevas: <strong>${fb?.scene_changes_detected ?? 0}</strong> | Repetidas ignoradas: <strong>${fb?.static_frames_skipped ?? 0}</strong></span>
-            </div>
-            <p class="safety-note">💡 <em>Compara cuadros en CPU: si la cámara ve siempre la misma escena quieta, ignora los cuadros repetidos para no saturar tu GPU.</em></p>
-            <details class="tech-details">
-              <summary style="cursor:pointer;font-size:0.8rem;color:#58a6ff;">Ver registro técnico de eventos (${observations.length})</summary>
-              <div class="events-list" style="margin-top:8px;">
-                ${
-                  observations.length === 0
-                    ? `<p class="muted">Sin eventos todavía.</p>`
-                    : observations
-                        .slice(0, 10)
-                        .map(
-                          (ev) => `
-                        <div class="event-row event-kind-${escapeHtml(ev.kind)}">
-                          <div class="event-meta">
-                            <span class="source-tag source-${escapeHtml(ev.source)}">${escapeHtml(ev.source)}</span>
-                            <span class="kind-tag">${escapeHtml(ev.kind)}</span>
-                            <span class="time-tag">${new Date(ev.timestamp).toLocaleTimeString()}</span>
-                          </div>
-                          <div class="event-summary">${escapeHtml(ev.summary)}</div>
-                        </div>`,
-                        )
-                        .join('')
-                }
-              </div>
-            </details>
-          </section>
         </div>
 
         <div class="right-column">
@@ -335,7 +309,7 @@ function render() {
               <span class="state-pill ${pillClass}">${pillText}</span>
             </div>
             <div class="messages-list" id="messages-list">
-              ${messages
+              ${chatMessages
                 .map(
                   (m) => `
                 <div class="msg-bubble msg-${escapeHtml(m.role)}">
@@ -349,8 +323,8 @@ function render() {
                 )
                 .join('')}
               ${
-                state.isThinking
-                  ? `<div class="msg-bubble msg-system">🧠 Mirando la captura de la cámara y preparando respuesta...</div>`
+                thinking
+                  ? `<div class="msg-bubble msg-system">Pensando…</div>`
                   : ''
               }
             </div>
@@ -359,10 +333,14 @@ function render() {
                 type="text"
                 id="input-question"
                 value="${escapeHtml(state.draftQuestion)}"
-                placeholder="Escribí tu pregunta (adjunta foto de la cámara automáticamente)..."
-                ${state.isThinking ? 'disabled' : ''}
+                placeholder="Decime qué querés hacer…"
               />
-              <button type="submit" class="btn btn-primary" ${state.isThinking ? 'disabled' : ''}>Enviar</button>
+              <button type="button" class="btn btn-secondary" id="btn-dictate"
+                aria-pressed="${Boolean(dictation)}" ${SpeechRecognition ? '' : 'disabled'}
+                title="${SpeechRecognition ? 'El navegador puede usar un servicio en línea para transcribir' : 'Este navegador no admite dictado'}">
+                ${dictation ? 'Detener dictado' : '🎙 Dictar'}
+              </button>
+              <button type="submit" class="btn btn-primary" ${thinking || dictation ? 'disabled' : ''}>Enviar</button>
             </form>
           </section>
         </div>
@@ -375,6 +353,8 @@ function render() {
     if (viewport) {
       persistentVideoEl.className = 'webcam-video visible';
       viewport.prepend(persistentVideoEl);
+      persistentVideoEl.style.display = levelActive ? 'none' : '';
+      if (levelActive) viewport.append(visualLevel.canvas);
       if (persistentVideoEl.srcObject !== state.stream) {
         persistentVideoEl.srcObject = state.stream;
       }
@@ -390,7 +370,8 @@ function render() {
   if (activeId) {
     const el = document.getElementById(activeId);
     if (el && typeof el.focus === 'function') {
-      el.focus();
+      el.focus({ preventScroll: true });
+      if (selection) el.setSelectionRange(...selection);
     }
   }
 }
@@ -402,21 +383,108 @@ function grabCurrentJPEG() {
     canvas.width = Math.round(persistentVideoEl.videoWidth * scale);
     canvas.height = Math.round(persistentVideoEl.videoHeight * scale);
     canvas.getContext('2d').drawImage(persistentVideoEl, 0, 0, canvas.width, canvas.height);
-    state.previewDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+    return canvas.toDataURL('image/jpeg', 0.88);
   }
   return state.previewDataUrl;
 }
 
+let assistedFrameRequest = null;
+
+async function sampleAssistedFrame() {
+  const session = state.current?.session;
+  if (levelActive || !session || session.mode !== 'assisted' || !state.cameraActive ||
+      !persistentVideoEl.videoWidth || assistedFrameRequest ||
+      state.isThinking || state.pendingQuestion?.sending) return;
+
+  const jpeg = grabCurrentJPEG();
+  if (!jpeg) return;
+
+  const request = new AbortController();
+  assistedFrameRequest = request;
+  try {
+    await apiRequest(`/api/sessions/${encodeURIComponent(session.id)}/frames?assisted=true`, {
+      signal: request.signal,
+      method: 'POST',
+      body: JSON.stringify({
+        image_base64: jpeg,
+        capture_timestamp: new Date().toISOString(),
+      }),
+    });
+  } catch (err) {
+    if (!request.signal.aborted && state.current?.session.id === session.id &&
+        state.current.session.mode === 'assisted' && state.cameraActive) {
+      const message = `No se pudo enviar la captura asistida: ${err.message}`;
+      if (state.errorBanner !== message) {
+        state.errorBanner = message;
+        render();
+      }
+    }
+  } finally {
+    assistedFrameRequest = null;
+  }
+}
+
+setInterval(sampleAssistedFrame, 1000);
+
+let cameraStartRequest = null;
+
+function startCamera() {
+  if (state.cameraActive) return Promise.resolve();
+  if (!cameraStartRequest) {
+    cameraStartRequest = navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    }).then((stream) => {
+      state.stream = stream;
+      persistentVideoEl.srcObject = stream;
+      state.cameraActive = true;
+      state.errorBanner = null;
+      state.statusNote = 'Cámara activa.';
+      render();
+    }).finally(() => {
+      cameraStartRequest = null;
+    });
+  }
+  return cameraStartRequest;
+}
+
+async function captureForMessage() {
+  if (!state.cameraActive && state.previewDataUrl) return state.previewDataUrl;
+  try {
+    await startCamera();
+  } catch (err) {
+    throw new Error(`No se pudo abrir la cámara (${err.message}). Revisá el permiso del navegador o subí una imagen.`);
+  }
+
+  const stream = state.stream;
+  const deadline = performance.now() + 5000;
+  while (state.stream === stream && performance.now() < deadline) {
+    if (persistentVideoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      const frame = grabCurrentJPEG();
+      if (frame) return frame;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error(state.stream !== stream ? 'Apagaste la cámara.' : 'La cámara no entregó una imagen a tiempo.');
+}
+
 function bindEvents() {
+  document.getElementById('btn-level')?.addEventListener('click', () => {
+    if (levelActive) {
+      stopVisualLevel();
+    } else {
+      assistedFrameRequest?.abort();
+      levelActive = true;
+      visualLevel.start();
+    }
+    render();
+  });
+  document.getElementById('btn-calibrate-level')?.addEventListener('click', () => visualLevel.reset());
+  document.getElementById('btn-dictate')?.addEventListener('click', toggleDictation);
   document.getElementById('btn-refresh-health')?.addEventListener('click', refreshHealth);
   document.getElementById('btn-close-err')?.addEventListener('click', () => {
     state.errorBanner = null;
     render();
-  });
-
-  const goalInput = document.getElementById('goal-input');
-  goalInput?.addEventListener('input', (e) => {
-    state.goalInput = e.target.value;
   });
 
   const qInput = document.getElementById('input-question');
@@ -424,127 +492,22 @@ function bindEvents() {
     state.draftQuestion = e.target.value;
   });
 
-  const sInput = document.getElementById('input-new-step');
-  sInput?.addEventListener('input', (e) => {
-    state.draftStep = e.target.value;
-  });
-
-  document.getElementById('btn-save-goal')?.addEventListener('click', async () => {
-    if (!state.current) return;
-    try {
-      const targetGoal = state.goalInput.trim() || 'Asistencia visual en vivo';
-      state.current = await apiRequest(`/api/sessions/${state.current.session.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ goal: targetGoal }),
-      });
-      state.statusNote = `Objetivo actualizado: «${targetGoal}»`;
-      render();
-    } catch (err) {
-      state.errorBanner = err.message;
-      render();
-    }
-  });
-
-  document.getElementById('btn-new-session')?.addEventListener('click', async () => {
-    try {
-      state.goalInput = '';
-      state.draftQuestion = '';
-      state.current = await apiRequest('/api/sessions', {
-        method: 'POST',
-        body: JSON.stringify({ goal: 'Asistencia visual en vivo', mode: 'on_demand' }),
-      });
-      connectWS(state.current.session.id);
-      render();
-    } catch (err) {
-      state.errorBanner = err.message;
-      render();
-    }
-  });
-
-  document.querySelectorAll('[data-mode]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!state.current) return;
-      const mode = btn.getAttribute('data-mode');
-      try {
-        state.current = await apiRequest(`/api/sessions/${state.current.session.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ mode }),
-        });
-        render();
-      } catch (err) {
-        state.errorBanner = err.message;
-        render();
-      }
-    });
-  });
-
   document.getElementById('btn-toggle-cam')?.addEventListener('click', async () => {
     if (state.cameraActive) {
+      stopVisualLevel();
       state.stream?.getTracks().forEach((t) => t.stop());
       state.stream = null;
       persistentVideoEl.srcObject = null;
       state.cameraActive = false;
+      assistedFrameRequest?.abort();
       state.statusNote = 'Webcam detenida.';
       render();
       return;
     }
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
-      persistentVideoEl.srcObject = state.stream;
-      await persistentVideoEl.play().catch(() => {});
-      state.cameraActive = true;
-      state.errorBanner = null;
-      state.statusNote = 'Webcam activa: al enviar un mensaje se adjunta foto automáticamente.';
-      render();
-      // Capture an initial baseline frame once the video stream dimensions are ready
-      setTimeout(async () => {
-        const initialJpeg = grabCurrentJPEG();
-        if (initialJpeg && state.current && state.current.session.mode !== 'paused') {
-          try {
-            await apiRequest(`/api/sessions/${state.current.session.id}/frames`, {
-              method: 'POST',
-              body: JSON.stringify({
-                image_base64: initialJpeg,
-                capture_timestamp: new Date().toISOString(),
-              }),
-            });
-            await loadSession(state.current.session.id);
-          } catch {}
-        }
-      }, 300);
+      await startCamera();
     } catch (err) {
       state.errorBanner = `No se pudo abrir la webcam (${err.message}). Podés subir un JPEG con «📁 Subir JPEG».`;
-      render();
-    }
-  });
-
-  document.getElementById('btn-analyze-now')?.addEventListener('click', async () => {
-    if (!state.current) return;
-    const jpeg = grabCurrentJPEG() || '';
-    if (!jpeg) {
-      state.errorBanner = 'Primero iniciá la webcam o subí una imagen con «📁 Subir JPEG».';
-      render();
-      return;
-    }
-    state.isThinking = true;
-    render();
-    try {
-      await apiRequest(`/api/sessions/${state.current.session.id}/ask`, {
-        method: 'POST',
-        body: JSON.stringify({
-          analyze_now: true,
-          image_base64: jpeg,
-          capture_timestamp: new Date().toISOString(),
-        }),
-      });
-      await loadSession(state.current.session.id);
-    } catch (err) {
-      state.errorBanner = err.message;
-    } finally {
-      state.isThinking = false;
       render();
     }
   });
@@ -587,64 +550,79 @@ function bindEvents() {
     reader.readAsDataURL(file);
   });
 
-  document.querySelectorAll('[data-confirm-step]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!state.current) return;
-      const stepId = btn.getAttribute('data-confirm-step');
-      try {
-        await apiRequest(`/api/sessions/${state.current.session.id}/steps/${stepId}/confirm`, {
-          method: 'POST',
-          body: JSON.stringify({ status: 'confirmed' }),
-        });
-        await loadSession(state.current.session.id);
-      } catch (err) {
-        state.errorBanner = err.message;
-        render();
-      }
-    });
-  });
-
-  document.getElementById('form-add-step')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const title = state.draftStep.trim();
-    if (!title || !state.current) return;
-    state.draftStep = '';
-    try {
-      await apiRequest(`/api/sessions/${state.current.session.id}/steps`, {
-        method: 'POST',
-        body: JSON.stringify({ title }),
-      });
-      await loadSession(state.current.session.id);
-    } catch (err) {
-      state.errorBanner = err.message;
-      render();
-    }
-  });
-
   document.getElementById('form-chat')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const q = state.draftQuestion.trim();
-    if (!q || !state.current) return;
-
-    // If camera was just turned on milliseconds ago, wait briefly for first video frame
-    if (state.cameraActive && persistentVideoEl.videoWidth === 0) {
-      await new Promise((r) => setTimeout(r, 300));
+    if (dictation || !q || !state.current || state.pendingQuestion?.sending || state.isThinking) return;
+    const sessionId = state.current.session.id;
+    const command = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.!…]+$/, '');
+    const reset = /^(empecemos de nuevo|nueva sesion|limpia el chat)$/.test(command);
+    const pause = /^(pausa|pausa la observacion|para de mirar|deja de mirar)$/.test(command);
+    const resume = /^(segui|reanuda|reanuda la observacion|segui mirando)$/.test(command);
+    if (reset || pause || resume) {
+      state.draftQuestion = '';
+      assistedFrameRequest?.abort();
+      state.isThinking = true;
+      render();
+      try {
+        state.current = reset
+          ? await apiRequest('/api/sessions', {
+              method: 'POST',
+              body: JSON.stringify({ goal: 'Asistencia visual en vivo', mode: 'on_demand' }),
+            })
+          : await apiRequest(`/api/sessions/${sessionId}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ mode: pause ? 'paused' : 'assisted' }),
+            });
+        if (pause || reset) stopVisualLevel();
+        if (reset) {
+          levelMessages = [];
+          window.speechSynthesis?.cancel();
+          spokenMessages.clear();
+          state.previewDataUrl = null;
+          connectWS(state.current.session.id);
+        }
+        state.errorBanner = null;
+        state.statusNote = reset ? 'Nueva conversación.' : pause ? 'Observación pausada.' : 'Observación reanudada.';
+      } catch (err) {
+        state.errorBanner = err.message;
+      } finally {
+        state.isThinking = false;
+        render();
+      }
+      return;
     }
 
-    // Automatically grab current frame from webcam (or loaded image) when sending a chat message!
-    const freshFrame = grabCurrentJPEG() || '';
-    if (!freshFrame) {
-      state.errorBanner = 'Primero encendé la cámara («🎥 Iniciar Webcam») o subí una foto con «📁 Subir JPEG» para que el asistente pueda ver.';
+    const asksForUpdates = /\b(avisame|notificame|observa|guiame|ayudame|mirame)\b/.test(command);
+    if (state.current.session.mode === 'paused') {
+      state.errorBanner = 'Escribí «seguí» para reanudar la observación.';
       render();
       return;
     }
 
+    assistedFrameRequest?.abort();
     state.draftQuestion = '';
     state.errorBanner = null;
-    state.isThinking = true;
+    state.pendingQuestion = {
+      sessionId,
+      sending: true,
+      role: 'user',
+      content: q,
+      created_at: new Date().toISOString(),
+      previousIds: new Set((state.current.messages || []).map((m) => m.id)),
+    };
     render();
+    let submitted = false;
     try {
-      await apiRequest(`/api/sessions/${state.current.session.id}/ask`, {
+      const freshFrame = await captureForMessage();
+      if ((state.cameraActive && state.current.session.mode !== 'assisted') || asksForUpdates) {
+        state.current = await apiRequest(`/api/sessions/${sessionId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ mode: 'assisted', ...(asksForUpdates ? { goal: q } : {}) }),
+        });
+      }
+      submitted = true;
+      const reply = await apiRequest(`/api/sessions/${sessionId}/ask`, {
         method: 'POST',
         body: JSON.stringify({
           question: q,
@@ -652,10 +630,18 @@ function bindEvents() {
           capture_timestamp: new Date().toISOString(),
         }),
       });
-      await loadSession(state.current.session.id);
+      speakReply(reply.assistant_message);
+      await loadSession(sessionId);
     } catch (err) {
+      if (submitted) {
+        await loadSession(sessionId);
+      } else {
+        state.draftQuestion = [q, state.draftQuestion].filter(Boolean).join(' ');
+        state.pendingQuestion = null;
+      }
       state.errorBanner = err.message;
     } finally {
+      if (state.pendingQuestion) state.pendingQuestion.sending = false;
       state.isThinking = false;
       render();
     }
@@ -671,7 +657,6 @@ function bindEvents() {
       body: JSON.stringify({ goal: 'Asistencia visual en vivo', mode: 'on_demand' }),
     });
     state.current = created;
-    state.goalInput = '';
     connectWS(created.session.id);
     render();
   } catch (err) {

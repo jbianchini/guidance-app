@@ -140,7 +140,7 @@ func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, init
 		}
 	}
 
-	welcomeMsg := "Sesión lista. Activá la webcam (o subí una imagen) y preguntame lo que necesites en el chat."
+	welcomeMsg := "Escribime para empezar. Al enviar un mensaje se enciende la cámara, salvo que hayas subido una imagen."
 	if goal != "Asistencia visual en vivo" {
 		welcomeMsg = fmt.Sprintf("Sesión iniciada con objetivo: «%s». Activá la webcam o subí una imagen para empezar.", sess.Goal)
 	}
@@ -219,6 +219,14 @@ func (o *Orchestrator) UpdateSession(sessionID string, goal *string, mode *sessi
 // (OpenCV -> YOLOX -> SigLIP2), filters out static/duplicate frames without triggering
 // repetitive events or VLM calls, and stores changed frames in the volatile RAM ring buffer.
 func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
+	return o.ingestFrame(ctx, sessionID, jpegData, capturedAt, false)
+}
+
+func (o *Orchestrator) IngestAssistedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
+	return o.ingestFrame(ctx, sessionID, jpegData, capturedAt, true)
+}
+
+func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, assisted bool) (store.MemoryFrame, session.FrameBufferStats, error) {
 	sess, err := o.store.GetSession(sessionID)
 	if err != nil {
 		return store.MemoryFrame{}, session.FrameBufferStats{}, err
@@ -245,6 +253,7 @@ func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegDa
 		}
 	}
 
+	previous, _ := o.frames.Latest(sessionID)
 	frame, err := o.frames.Push(sessionID, jpegData, capturedAt)
 	if err != nil {
 		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
@@ -338,7 +347,94 @@ func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegDa
 		o.broadcast(sessionID, "observation", obsQual)
 	}
 
+	if assisted && sess.Mode == session.ModeAssisted && analysis.SceneChanged &&
+		!analysis.IsInitialFrame && analysis.QualityOK && len(previous.Data) != 0 {
+		o.guideProactively(ctx, sessionID, steps, previous, frame)
+	}
 	return frame, o.frames.Stats(sessionID), nil
+}
+
+// guideProactively evaluates a changed scene against the current task.
+func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, steps []session.TaskStep, before, after store.MemoryFrame) {
+	if o.ollama.IsMock() || ctx.Err() != nil {
+		return
+	}
+	current, err := o.store.GetSession(sessionID)
+	if err != nil || current.Mode != session.ModeAssisted {
+		return
+	}
+	messages, err := o.store.ListMessages(sessionID)
+	if err != nil {
+		return
+	}
+
+	var activeStep []string
+	for i := len(steps) - 1; i >= 0; i-- {
+		if steps[i].Status == session.StepPending {
+			activeStep = []string{steps[i].Title}
+			break
+		}
+	}
+
+	var history []ollama.HistoryTurn
+	for _, msg := range messages[max(0, len(messages)-6):] {
+		if msg.Role == "user" || msg.Role == "assistant" {
+			history = append(history, ollama.HistoryTurn{Role: msg.Role, Content: truncateSummary(msg.Content, 280)})
+		}
+	}
+	goal := strings.TrimSpace(current.Goal)
+	if (goal == "" || goal == "Asistencia visual en vivo" || goal == "Sesión de asistencia visual general") &&
+		len(activeStep) == 0 {
+		return
+	}
+
+	if err := o.policy.TryAcquireVLM(sessionID, current.Mode, policy.TriggerProactive, time.Now()); err != nil {
+		return
+	}
+	defer o.policy.ReleaseVLM(sessionID)
+
+	const instruction = "Compará la imagen anterior con la actual y evaluá la última indicación del asistente en el contexto del objetivo. Respondé SIN_AVISO si el usuario aún no empezó a hacer lo que le pediste, si está progresando sin dificultad o si solo cambió la iluminación, el fondo o la posición de la cámara sin relación con la tarea. Emití una frase breve solo si ves un intento concreto y podés ofrecer una corrección distinta, o si hay evidencia nueva de que terminó la acción. Si no podés señalar qué movimiento relevante ocurrió entre las imágenes, respondé SIN_AVISO. No repitas ni reformules la indicación pendiente."
+	started := time.Now()
+	result, err := o.ollama.Analyze(ctx, ollama.VisualQuery{
+		SessionGoal:       goal,
+		CurrentSteps:      activeStep,
+		HistoryTurns:      history,
+		PreviousImageJPEG: before.Data,
+		ImageJPEG:         after.Data,
+		Reason:            string(policy.TriggerProactive),
+		Question:          instruction,
+	})
+	run := session.ModelRun{
+		SessionID: sessionID, Model: o.ollama.Model(), Reason: string(policy.TriggerProactive),
+		DurationMs: time.Since(started).Milliseconds(), Status: "success",
+		PromptTokens: result.PromptTokens, CompletionTokens: result.CompletionTokens,
+	}
+	if err != nil {
+		run.Status = "error"
+		run.ErrorMessage = err.Error()
+	}
+	savedRun, _ := o.store.AddModelRun(run)
+	if err != nil || ctx.Err() != nil {
+		return
+	}
+
+	answer := strings.TrimSpace(result.Answer)
+	if answer == "" || result.VisualUncertain || strings.Contains(strings.ToUpper(answer), "SIN_AVISO") {
+		return
+	}
+	for _, msg := range messages {
+		if msg.Role == "assistant" && strings.EqualFold(strings.TrimSpace(msg.Content), answer) {
+			return
+		}
+	}
+	latest, err := o.store.GetSession(sessionID)
+	if err != nil || latest.Mode != session.ModeAssisted || latest.Goal != current.Goal || ctx.Err() != nil {
+		return
+	}
+	message, err := o.store.AddMessage(sessionID, "assistant", answer, savedRun.ID, after.FrameID)
+	if err == nil {
+		o.broadcast(sessionID, "assistant_final", map[string]interface{}{"message": message})
+	}
 }
 
 func (o *Orchestrator) AddStep(sessionID, title string, source session.StepSource) (session.TaskStep, error) {

@@ -58,9 +58,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-      setPreviewDataUrl(dataUrl);
-      return dataUrl;
+      return canvas.toDataURL('image/jpeg', 0.85);
     }
     return previewDataUrl;
   };

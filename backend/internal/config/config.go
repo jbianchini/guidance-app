@@ -44,7 +44,7 @@ func Load() Config {
 		PerceptionBaseURL:        strings.TrimRight(getEnv("PERCEPTION_BASE_URL", "http://127.0.0.1:8001"), "/"),
 		PerceptionTimeout:        time.Duration(getEnvInt("PERCEPTION_TIMEOUT_MS", 3000)) * time.Millisecond,
 		PerceptionEnabled:        getEnvBool("PERCEPTION_ENABLED", true),
-		ProactiveCooldownSeconds: getEnvInt("PROACTIVE_COOLDOWN_SECONDS", 45),
+		ProactiveCooldownSeconds: getEnvInt("PROACTIVE_COOLDOWN_SECONDS", 3),
 		StaticDir:                getEnv("STATIC_DIR", "../frontend/dist"),
 	}
 }

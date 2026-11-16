@@ -20,13 +20,14 @@ type HistoryTurn struct {
 
 // VisualQuery encapsulates the compact operational memory sent to the local VLM.
 type VisualQuery struct {
-	SessionGoal   string
-	CurrentSteps  []string
-	RecentHistory []string
-	HistoryTurns  []HistoryTurn
-	Question      string
-	ImageJPEG     []byte
-	Reason        string
+	SessionGoal       string
+	CurrentSteps      []string
+	RecentHistory     []string
+	HistoryTurns      []HistoryTurn
+	Question          string
+	ImageJPEG         []byte
+	PreviousImageJPEG []byte
+	Reason            string
 }
 
 // VisualResponse holds the parsed response from Ollama (or Mock).
@@ -166,8 +167,10 @@ Reglas:
 1. Mirá con atención la imagen adjunta en el último mensaje y respondé directamente lo que el usuario pregunta sobre lo que se ve.
 2. Nunca digas que la cámara está apagada ni pidas que activen la cámara: la imagen ya viene adjunta en la consulta.
 3. No inventes objetos que no estén en la imagen. Si algo se ve borroso o muy lejos, pedí que lo acerquen un poco a la cámara.
-4. Solo si el usuario está haciendo una tarea paso a paso y corresponde sugerir el próximo paso, agregá al final una línea:
-PASO_SUGERIDO: <texto breve del paso>`)
+4. Respondé a la pregunta más reciente. Usá los turnos anteriores para entender referencias como «eso» o «la remera de quién». Las respuestas anteriores del asistente pueden contener errores y no son evidencia visual.
+5. Si el usuario te corrige o dice que no entiende, reconsiderá la interpretación anterior. Aclará a qué te referías y, si la imagen o el contexto no alcanzan, hacé una pregunta concreta. Evitá repetir la respuesta anterior o dar una negativa genérica.
+6. Para indicar un lado del cuerpo, distinguí la izquierda o derecha de la persona de la izquierda o derecha de la imagen. Decí explícitamente qué perspectiva usás. Si no podés determinar el lado con certeza, pedí confirmación.
+7. Respondé en una o dos frases cortas, salvo que el usuario pida más detalle. Si corresponde avanzar, indicá una sola acción concreta. Evitá describir el fondo o cerrar con una pregunta genérica.`)
 }
 
 // BuildUserPrompt constructs the current turn's user message.
@@ -227,7 +230,10 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 		Content: BuildUserPrompt(q),
 	}
 	if len(q.ImageJPEG) > 0 {
-		userMsg.Images = []string{base64.StdEncoding.EncodeToString(q.ImageJPEG)}
+		if len(q.PreviousImageJPEG) > 0 {
+			userMsg.Images = append(userMsg.Images, base64.StdEncoding.EncodeToString(q.PreviousImageJPEG))
+		}
+		userMsg.Images = append(userMsg.Images, base64.StdEncoding.EncodeToString(q.ImageJPEG))
 	}
 	messages = append(messages, userMsg)
 

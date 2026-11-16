@@ -33,7 +33,7 @@ type Engine struct {
 
 func NewEngine(proactiveCooldown time.Duration) *Engine {
 	if proactiveCooldown <= 0 {
-		proactiveCooldown = 45 * time.Second
+		proactiveCooldown = 3 * time.Second
 	}
 	return &Engine{
 		cooldown:        proactiveCooldown,
