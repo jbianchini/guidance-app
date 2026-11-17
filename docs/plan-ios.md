@@ -1,6 +1,6 @@
 # Plan de implementación de GuideLocal para iPhone
 
-La referencia funcional es [GuideLocal para iPhone](SPEC-ios.md).
+La referencia funcional es [GuideLocal para iPhone](SPEC-ios.md). El avance verificado y el próximo paso están en [Estado de la implementación](estado-ios.md).
 
 ## 1. Contrato y entorno
 

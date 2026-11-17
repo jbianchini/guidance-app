@@ -113,3 +113,5 @@
 - Primera versión de la API móvil optativa con HTTPS, QR de un solo uso, identidad persistente y credenciales revocables. El acceso web existente conserva su configuración.
 - Cliente SwiftUI con cámara trasera, consultas puntuales por chat, dictado local y lectura en voz alta. La instalación de iOS requiere Xcode y firma.
 - Verificación local con `go test ./...`, compilación cruzada de Windows y análisis sintáctico de Swift. Pendientes la compilación con el SDK de iOS, prueba física, reconexión tras cambio de IP y observación continua.
+
+- Xcode 26.6 y XcodeGen 2.46.0 instalados. Proyecto generado. La compilación con el SDK de iOS espera la aceptación de la licencia de Xcode. Ver [estado y próximos pasos](docs/estado-ios.md).
