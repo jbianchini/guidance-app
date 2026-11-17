@@ -501,16 +501,21 @@ struct GuideView: View {
         NavigationStack {
             VStack {
                 if model.scanning || model.cameraOn {
-                    CameraPreview(session: model.camera.session)
-                        .frame(width: model.markingReference ? 216 : 180, height: model.markingReference ? 384 : 320)
-                        .overlay {
-                            if model.markingReference {
-                                Rectangle().stroke(.yellow, lineWidth: 2)
-                                    .frame(width: 72, height: 72)
-                                    .allowsHitTesting(false)
+                    GeometryReader { geometry in
+                        let width = min(geometry.size.width, geometry.size.height * 9 / 16)
+                        CameraPreview(session: model.camera.session)
+                            .frame(width: width, height: width * 16 / 9)
+                            .overlay {
+                                if model.markingReference {
+                                    Rectangle().stroke(.yellow, lineWidth: 2)
+                                        .frame(width: width / 3, height: width / 3)
+                                        .allowsHitTesting(false)
+                                }
                             }
-                        }
-                        .clipShape(.rect(cornerRadius: 12))
+                            .clipShape(.rect(cornerRadius: 12))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .layoutPriority(1)
                 }
                 if model.cameraOn {
                     if model.hasReference && !model.markingReference {
@@ -561,6 +566,10 @@ struct GuideView: View {
                         .scrollTargetLayout()
                     }
                     .defaultScrollAnchor(.bottom)
+                    .frame(
+                        minHeight: model.cameraOn && (!model.messages.isEmpty || model.busy) ? 100 : 0,
+                        maxHeight: model.cameraOn ? (model.messages.isEmpty && !model.busy ? 0 : 100) : .infinity
+                    )
                     HStack {
                         Button(model.listening ? "Detener" : "Dictar", systemImage: "mic") {
                             Task { await model.dictate() }

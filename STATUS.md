@@ -136,3 +136,5 @@
 - Verificado con `go test ./...`, compilación e instalación firmada en iPhone y health del backend actualizado en Rectosaurio. Pendiente validar con una referencia real al sacarla y volverla a encuadrar.
 
 - Vista normal de cámara en iOS ampliada de 108 × 192 a 180 × 320 puntos. Compilación firmada e instalación en iPhone verificadas.
+
+- Vista de cámara iOS adaptable al espacio disponible, con encuadre 9:16 y guía de marcado proporcional. El chat conserva una zona desplazable al haber mensajes. Compilación e instalación en iPhone verificadas.
