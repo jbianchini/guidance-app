@@ -10,6 +10,24 @@ struct GuideLocalApp: App {
     }
 }
 
+enum VoiceSpeed: String, CaseIterable, Identifiable {
+    case slow = "Lenta"
+    case normal = "Normal"
+    case fast = "Rápida"
+    case fastest = "Muy rápida"
+
+    var id: Self { self }
+
+    var rate: Float {
+        switch self {
+        case .slow: 0.42
+        case .normal: AVSpeechUtteranceDefaultSpeechRate
+        case .fast: 0.58
+        case .fastest: 0.65
+        }
+    }
+}
+
 struct ChatMessage: Decodable, Identifiable {
     let id: String
     let role: String
@@ -31,6 +49,9 @@ final class GuideModel: ObservableObject {
     @Published var busy = false
     @Published var listening = false
 
+    @Published var voiceSpeed = VoiceSpeed(rawValue: UserDefaults.standard.string(forKey: "GuideLocal.voiceSpeed") ?? "") ?? .fast {
+        didSet { UserDefaults.standard.set(voiceSpeed.rawValue, forKey: "GuideLocal.voiceSpeed") }
+    }
     @Published var voiceID = UserDefaults.standard.string(forKey: "GuideLocal.voice") ?? "" {
         didSet { UserDefaults.standard.set(voiceID, forKey: "GuideLocal.voice") }
     }
@@ -429,7 +450,7 @@ final class GuideModel: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(true)
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = chosen
-        utterance.rate = 0.58
+        utterance.rate = voiceSpeed.rate
         voice.speak(utterance)
     }
 
@@ -569,6 +590,11 @@ struct GuideView: View {
                             Text("Automática en español").tag("")
                             ForEach(model.spanishVoices, id: \.identifier) { voice in
                                 Text("\(voice.name) · \(voice.language)").tag(voice.identifier)
+                            }
+                        }
+                        Picker("Velocidad", selection: $model.voiceSpeed) {
+                            ForEach(VoiceSpeed.allCases) { speed in
+                                Text(speed.rawValue).tag(speed)
                             }
                         }
                         Button("Probar voz") { model.previewVoice() }

@@ -246,13 +246,16 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 	}
 	messages = append(messages, userMsg)
 
+	options := map[string]interface{}{"temperature": 0.3}
+	if len(q.EarlierJPEGs) > 1 {
+		options["num_ctx"] = 8192
+	}
+
 	reqBody := map[string]interface{}{
 		"model":    c.model,
 		"messages": messages,
 		"stream":   false,
-		"options": map[string]interface{}{
-			"temperature": 0.3,
-		},
+		"options":  options,
 	}
 
 	rawReq, err := json.Marshal(reqBody)
