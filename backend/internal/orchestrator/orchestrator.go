@@ -55,6 +55,9 @@ type Orchestrator struct {
 	ollama     *ollama.Client
 	perception *perception.Client
 
+	referenceMu sync.Mutex
+	references  map[string]*sessionReference
+
 	subMu       sync.RWMutex
 	subscribers map[string]map[Subscriber]struct{}
 }
@@ -72,6 +75,7 @@ func New(
 		policy:      pol,
 		ollama:      ol,
 		perception:  pc,
+		references:  make(map[string]*sessionReference),
 		subscribers: make(map[string]map[Subscriber]struct{}),
 	}
 }
@@ -233,12 +237,46 @@ func (o *Orchestrator) IngestAssistedFrame(ctx context.Context, sessionID string
 	return o.ingestFrame(ctx, sessionID, jpegData, capturedAt, true, earlier...)
 }
 
+type sessionReference struct {
+	tracker  perception.ReferenceTracker
+	lastUsed time.Time
+}
+
+func (o *Orchestrator) referenceVisibility(sessionID string, reference, frame []byte) (bool, int) {
+	o.referenceMu.Lock()
+	defer o.referenceMu.Unlock()
+	now := time.Now()
+	for id, state := range o.references {
+		if now.Sub(state.lastUsed) > 5*time.Minute {
+			delete(o.references, id)
+		}
+	}
+	state := o.references[sessionID]
+	if state == nil {
+		const maxSessions = 16
+		if len(o.references) >= maxSessions {
+			var oldestID string
+			var oldest time.Time
+			for id, existing := range o.references {
+				if oldest.IsZero() || existing.lastUsed.Before(oldest) {
+					oldestID, oldest = id, existing.lastUsed
+				}
+			}
+			delete(o.references, oldestID)
+		}
+		state = &sessionReference{}
+		o.references[sessionID] = state
+	}
+	state.lastUsed = now
+	return state.tracker.Observe(reference, frame, now)
+}
+
 // IngestReferencedFrame only enables automatic reasoning when the marked object is visible.
 func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte) (store.MemoryFrame, session.FrameBufferStats, bool, error) {
 	if err := o.frames.ValidateJPEG(jpegData); err != nil {
 		return store.MemoryFrame{}, o.frames.Stats(sessionID), false, err
 	}
-	visible := perception.ReferenceVisible(reference, jpegData)
+	visible, learned := o.referenceVisibility(sessionID, reference, jpegData)
 	var frame store.MemoryFrame
 	var stats session.FrameBufferStats
 	var err error
@@ -248,7 +286,7 @@ func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID stri
 		frame, stats, err = o.IngestFrame(ctx, sessionID, jpegData, capturedAt)
 	}
 	if err == nil {
-		slog.Info("reference_checked", "session_id", sessionID, "frame_id", frame.FrameID, "visible", visible)
+		slog.Info("reference_checked", "session_id", sessionID, "frame_id", frame.FrameID, "visible", visible, "learned_views", learned)
 	}
 	return frame, stats, visible, err
 }

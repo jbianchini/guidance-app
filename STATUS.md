@@ -140,3 +140,9 @@
 - Vista de cámara iOS adaptable al espacio disponible, con encuadre 9:16 y guía de marcado proporcional. El chat conserva una zona desplazable al haber mensajes. Compilación e instalación en iPhone verificadas.
 
 - La comparación de referencia ahora promedia muestras, busca en más posiciones y cubre escalas de 50 a 200  on un umbral de contraste menor. Pasó go test ./... y el health del backend actualizado en Rectosaurio. Pendiente comprobar la referencia real del mate.
+
+### Referencias de múltiples ángulos (2026-11-17)
+
+- La observación con referencia busca coincidencias cercanas entre cuadros consecutivos. Tras tres coincidencias seguidas puede guardar una vista suficientemente distinta, con hasta tres vistas adicionales por sesión y la referencia original. Al perder el seguimiento busca recuperar el objeto desde cualquiera de esas vistas.
+- La galería guarda muestras de luminancia en RAM. Se reinicia al cambiar la referencia y se descarta tras cinco minutos sin uso al procesar la siguiente referencia. El evento `reference_checked` registra `learned_views`.
+- Pasó `go test ./...`, incluida la prueba de aprendizaje, desaparición y recuperación con una transición sintética. El backend compilado se desplegó en Rectosaurio y pasó el chequeo de salud. Pendiente validar un giro real con la caja de auriculares y revisar `learned_views`.
