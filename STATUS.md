@@ -117,3 +117,5 @@
 - Xcode 26.6 y XcodeGen 2.46.0 instalados. Proyecto generado. La compilación con el SDK de iOS espera la aceptación de la licencia de Xcode. Ver [estado y próximos pasos](docs/estado-ios.md).
 
 - 17 de noviembre: el cliente iOS compila para dispositivo y simulador. Se agregó chat de texto con cámara apagada por defecto y silencio persistente. El backend acepta `text_only` sin reutilizar capturas. La actualización del backend de Rectosaurio espera que vuelva SSH.
+
+- El control de cámara de iOS ahora inicia observación continua (hasta un cuadro por segundo) y muestra avisos automáticos en el chat. Pendiente prueba física con Rectosaurio.

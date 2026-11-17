@@ -76,11 +76,17 @@ final class PinnedConnection: NSObject, URLSessionTaskDelegate {
     func close() { session.invalidateAndCancel() }
 
     func post<Result: Decodable>(_ path: String, body: some Encodable, token: String? = nil) async throws -> Result {
-        let url = address.appendingPathComponent(path)
+        try await request(path, method: "POST", body: JSONEncoder().encode(body), token: token)
+    }
+
+    func request<Result: Decodable>(_ path: String, method: String = "GET", body: Data? = nil,
+                                    token: String?, assisted: Bool = false) async throws -> Result {
+        var url = address.appendingPathComponent(path)
+        if assisted { url.append(queryItems: [URLQueryItem(name: "assisted", value: "true")]) }
         var request = URLRequest(url: url, timeoutInterval: 75)
-        request.httpMethod = "POST"
-        request.httpBody = try JSONEncoder().encode(body)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpMethod = method
+        request.httpBody = body
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

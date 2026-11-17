@@ -37,6 +37,77 @@ final class GuideModel: ObservableObject {
     private var mediaGeneration = UUID()
     private var connection: PinnedConnection?
     private var sessionID: String?
+    private var observation: Task<Void, Never>?
+    private var visualGoalSet = false
+    private var openingCamera = false
+
+    private struct Snapshot: Decodable {
+        struct Info: Decodable { let id: String }
+        let session: Info
+        let messages: [ChatMessage]?
+    }
+
+    private struct AcceptedFrame: Decodable {
+        let frame_id: String
+    }
+
+    private func session(using link: PinnedConnection, device: Device) async throws -> String {
+        if let sessionID { return sessionID }
+        let created: Snapshot = try await link.post("api/sessions", body: [
+            "goal": "Asistencia visual en vivo", "mode": "on_demand"
+        ], token: device.token)
+        sessionID = created.session.id
+        return created.session.id
+    }
+
+    private func startObservation() {
+        guard observation == nil, cameraOn, !busy, let device else { return }
+        let generation = mediaGeneration
+        observation = Task {
+            defer {
+                if mediaGeneration == generation { observation = nil }
+            }
+            do {
+                let link = try connection ?? PinnedConnection(address: device.address, fingerprint: device.fingerprint)
+                connection = link
+                let id = try await session(using: link, device: device)
+                let mode = try JSONEncoder().encode(["mode": "assisted"])
+                let _: Snapshot = try await link.request("api/sessions/\(id)", method: "PATCH", body: mode, token: device.token)
+                while !Task.isCancelled && generation == mediaGeneration {
+                    let started = ContinuousClock.now
+                    let data = try await camera.capture()
+                    try Task.checkCancellation()
+                    guard generation == mediaGeneration else { break }
+                    let body = try JSONEncoder().encode([
+                        "image_base64": try resizedJPEG(data).base64EncodedString(),
+                        "capture_timestamp": ISO8601DateFormatter().string(from: Date())
+                    ])
+                    let _: AcceptedFrame = try await link.request("api/sessions/\(id)/frames", method: "POST",
+                                                                  body: body, token: device.token, assisted: true)
+                    let snapshot: Snapshot = try await link.request("api/sessions/\(id)", token: device.token)
+                    guard !Task.isCancelled, generation == mediaGeneration else { break }
+                    let known = Set(messages.map(\.id))
+                    let incoming = (snapshot.messages ?? []).filter { $0.role == "assistant" && !known.contains($0.id) }
+                    messages.append(contentsOf: incoming)
+                    if !listening, let latest = incoming.last { speak(latest.content) }
+                    try await Task.sleep(until: started.advanced(by: .seconds(1)), clock: .continuous)
+                }
+            } catch {
+                if !Task.isCancelled && generation == mediaGeneration {
+                    self.error = error.localizedDescription
+                    camera.stop()
+                    cameraOn = false
+                }
+            }
+        }
+    }
+
+    private func stopObservation() -> Task<Void, Never>? {
+        let task = observation
+        observation = nil
+        task?.cancel()
+        return task
+    }
 
     func scan() async {
         guard !scanning, !busy else { return }
@@ -75,11 +146,18 @@ final class GuideModel: ObservableObject {
     func toggleCamera() async {
         if cameraOn {
             mediaGeneration = UUID()
+            _ = stopObservation()
             camera.stop()
             cameraOn = false
             return
         }
-        do { try await openCamera() }
+        guard !openingCamera else { return }
+        openingCamera = true
+        defer { openingCamera = false }
+        do {
+            try await openCamera()
+            startObservation()
+        }
         catch { self.error = error.localizedDescription }
     }
 
@@ -95,15 +173,20 @@ final class GuideModel: ObservableObject {
 
     func send() async {
         let question = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !listening, !question.isEmpty, let device else { return }
+        guard !busy, !openingCamera, !listening, !question.isEmpty, let device else { return }
         busy = true
         error = nil
         draft = ""
         let message = ChatMessage(id: UUID().uuidString, role: "user", content: question)
         messages.append(message)
-        defer { busy = false }
+        defer {
+            busy = false
+            startObservation()
+        }
 
         do {
+            let previousObservation = stopObservation()
+            await previousObservation?.value
             let generation = mediaGeneration
             let useCamera = cameraOn
             struct Question: Encodable {
@@ -124,17 +207,15 @@ final class GuideModel: ObservableObject {
                                    image_base64: image, capture_timestamp: capturedAt)
             let link = try connection ?? PinnedConnection(address: device.address, fingerprint: device.fingerprint)
             connection = link
-            if sessionID == nil {
-                struct Session: Decodable {
-                    struct Info: Decodable { let id: String }
-                    let session: Info
-                }
-                let created: Session = try await link.post("api/sessions", body: [
-                    "goal": "Asistencia visual en vivo", "mode": "on_demand"
-                ], token: device.token)
-                sessionID = created.session.id
+            let id = try await session(using: link, device: device)
+            guard generation == mediaGeneration else { throw CancellationError() }
+            let normalized = question.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            if useCamera && (!visualGoalSet || ["ayudame", "guiame", "avisame"].contains(where: { normalized.contains($0) })) {
+                let goal = try JSONEncoder().encode(["goal": question, "mode": "assisted"])
+                let _: Snapshot = try await link.request("api/sessions/\(id)", method: "PATCH", body: goal, token: device.token)
+                visualGoalSet = true
             }
-            guard let id = sessionID, generation == mediaGeneration else { throw CancellationError() }
+            guard generation == mediaGeneration else { throw CancellationError() }
             struct Reply: Decodable { let assistant_message: ChatMessage }
             let reply: Reply = try await link.post("api/sessions/\(id)/ask", body: request, token: device.token)
             messages.append(reply.assistant_message)
@@ -261,6 +342,7 @@ final class GuideModel: ObservableObject {
 
     func suspendMedia() {
         mediaGeneration = UUID()
+        _ = stopObservation()
         camera.stop()
         cameraOn = false
         scanning = false
@@ -273,6 +355,7 @@ final class GuideModel: ObservableObject {
         connection?.close()
         connection = nil
         sessionID = nil
+        visualGoalSet = false
         Device.remove()
         device = nil
         messages = []
@@ -339,7 +422,7 @@ struct GuideView: View {
             .navigationTitle("GuideLocal")
             .toolbar {
                 if model.device != nil {
-                    Button(model.cameraOn ? "Apagar cámara" : "Prender cámara",
+                    Button(model.cameraOn ? "Detener observación" : "Observar con la cámara",
                            systemImage: model.cameraOn ? "video.slash" : "video") {
                         Task { await model.toggleCamera() }
                     }.labelStyle(.iconOnly)

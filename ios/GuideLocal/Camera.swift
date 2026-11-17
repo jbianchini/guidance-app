@@ -1,11 +1,14 @@
 import AVFoundation
+import CoreImage
+import UIKit
 import SwiftUI
 
-final class Camera: NSObject, AVCaptureMetadataOutputObjectsDelegate, AVCapturePhotoCaptureDelegate {
+final class Camera: NSObject, AVCaptureMetadataOutputObjectsDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "GuideLocal.camera")
-    private let photoOutput = AVCapturePhotoOutput()
-    private var pending: CheckedContinuation<Data, Error>?
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let imageContext = CIContext()
+    private var latestFrame: CVPixelBuffer?
     private var onCode: ((String) -> Void)?
 
     func start(scanner: ((String) -> Void)? = nil) async throws {
@@ -23,6 +26,7 @@ final class Camera: NSObject, AVCaptureMetadataOutputObjectsDelegate, AVCaptureP
                     let input = try AVCaptureDeviceInput(device: camera)
                     guard self.session.canAddInput(input) else { throw CameraError.unavailable }
                     self.session.addInput(input)
+                    self.latestFrame = nil
                     self.onCode = scanner
                     if scanner != nil {
                         let output = AVCaptureMetadataOutput()
@@ -31,9 +35,15 @@ final class Camera: NSObject, AVCaptureMetadataOutputObjectsDelegate, AVCaptureP
                         output.setMetadataObjectsDelegate(self, queue: self.queue)
                         output.metadataObjectTypes = [.qr]
                     } else {
-                        self.session.sessionPreset = .photo
-                        guard self.session.canAddOutput(self.photoOutput) else { throw CameraError.unavailable }
-                        self.session.addOutput(self.photoOutput)
+                        self.session.sessionPreset = .hd1280x720
+                        guard self.session.canAddOutput(self.videoOutput) else { throw CameraError.unavailable }
+                        self.session.addOutput(self.videoOutput)
+                        self.videoOutput.alwaysDiscardsLateVideoFrames = true
+                        self.videoOutput.setSampleBufferDelegate(self, queue: self.queue)
+                        if let connection = self.videoOutput.connection(with: .video),
+                           connection.isVideoRotationAngleSupported(90) {
+                            connection.videoRotationAngle = 90
+                        }
                     }
                     self.session.commitConfiguration()
                     self.session.startRunning()
@@ -49,25 +59,35 @@ final class Camera: NSObject, AVCaptureMetadataOutputObjectsDelegate, AVCaptureP
     func stop() {
         queue.async {
             self.onCode = nil
+            self.latestFrame = nil
             if self.session.isRunning { self.session.stopRunning() }
         }
     }
 
     func capture() async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                guard self.pending == nil, self.session.isRunning, self.session.outputs.contains(self.photoOutput) else {
-                    continuation.resume(throwing: CameraError.unavailable)
-                    return
+        for _ in 0..<20 {
+            try Task.checkCancellation()
+            let frame: Data? = await withCheckedContinuation { continuation in
+                queue.async {
+                    guard self.session.isRunning, let buffer = self.latestFrame else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    let image = CIImage(cvPixelBuffer: buffer)
+                    let jpeg = self.imageContext.createCGImage(image, from: image.extent)
+                        .flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.82) }
+                    continuation.resume(returning: jpeg)
                 }
-                self.pending = continuation
-                if let connection = self.photoOutput.connection(with: .video),
-                   connection.isVideoRotationAngleSupported(90) {
-                    connection.videoRotationAngle = 90
-                }
-                self.photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
             }
+            if let frame { return frame }
+            try await Task.sleep(for: .milliseconds(50))
         }
+        throw CameraError.unavailable
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+                       from connection: AVCaptureConnection) {
+        latestFrame = CMSampleBufferGetImageBuffer(sampleBuffer)
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
@@ -77,16 +97,7 @@ final class Camera: NSObject, AVCaptureMetadataOutputObjectsDelegate, AVCaptureP
         DispatchQueue.main.async { callback(code) }
     }
 
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let result = photo.fileDataRepresentation()
-        queue.async {
-            let pending = self.pending
-            self.pending = nil
-            if let error { pending?.resume(throwing: error) }
-            else if let result { pending?.resume(returning: result) }
-            else { pending?.resume(throwing: CameraError.unavailable) }
-        }
-    }
+
 }
 
 enum CameraError: LocalizedError {
