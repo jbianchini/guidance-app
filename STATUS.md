@@ -134,3 +134,5 @@
 - El endpoint de cuadros devuelve `reference_visible` cuando recibe una referencia. El iPhone muestra verde al detectarla, amarillo al perderla y gris mientras espera la primera evaluación.
 - Los logs `reference_checked`, `proactive_frame_checked`, `proactive_skipped` y `proactive_evaluated` permiten correlacionar sesión, cuadro, condiciones de entrada, rechazos de política y avisos sin guardar imágenes.
 - Verificado con `go test ./...`, compilación e instalación firmada en iPhone y health del backend actualizado en Rectosaurio. Pendiente validar con una referencia real al sacarla y volverla a encuadrar.
+
+- Vista normal de cámara en iOS ampliada de 108 × 192 a 180 × 320 puntos. Compilación firmada e instalación en iPhone verificadas.
