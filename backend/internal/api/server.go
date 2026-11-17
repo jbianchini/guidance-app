@@ -252,12 +252,18 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 
 	var body struct {
 		Question         string `json:"question"`
+		TextOnly         bool   `json:"text_only"`
 		AnalyzeNow       bool   `json:"analyze_now"`
 		ImageBase64      string `json:"image_base64"`
 		CaptureTimestamp string `json:"capture_timestamp"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if body.TextOnly && (body.AnalyzeNow || strings.TrimSpace(body.ImageBase64) != "" || strings.TrimSpace(body.Question) == "") {
+		writeError(w, http.StatusBadRequest, "text_only requires a question without an image")
 		return
 	}
 
@@ -280,6 +286,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 	resp, err := s.orch.Ask(r.Context(), id, orchestrator.AskRequest{
 		Question:   body.Question,
 		AnalyzeNow: body.AnalyzeNow,
+		TextOnly:   body.TextOnly,
 		InlineJPEG: inlineJPEG,
 		CapturedAt: capturedAt,
 	})

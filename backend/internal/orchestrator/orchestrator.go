@@ -30,6 +30,7 @@ type Subscriber chan WSMessage
 type AskRequest struct {
 	Question   string
 	AnalyzeNow bool
+	TextOnly   bool
 	InlineJPEG []byte
 	CapturedAt time.Time
 }
@@ -485,21 +486,21 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 
 	var frameID string
 	var frameBytes []byte
-	if len(req.InlineJPEG) > 0 {
+	if !req.TextOnly && len(req.InlineJPEG) > 0 {
 		f, _, err := o.IngestFrame(ctx, sessionID, req.InlineJPEG, req.CapturedAt)
 		if err != nil {
 			return AskResponse{}, err
 		}
 		frameID = f.FrameID
 		frameBytes = f.Data
-	} else if latest, err := o.frames.Latest(sessionID); err == nil {
+	} else if latest, err := o.frames.Latest(sessionID); !req.TextOnly && err == nil {
 		frameID = latest.FrameID
 		frameBytes = latest.Data
 	}
 
 	// If running against a real VLM (not mock unit tests) and no frame is available yet,
 	// fail fast with a clear message instead of calling the VLM blind and polluting chat history.
-	if len(frameBytes) == 0 && !o.ollama.IsMock() {
+	if !req.TextOnly && len(frameBytes) == 0 && !o.ollama.IsMock() {
 		errNoCam := fmt.Errorf("no se recibió imagen de la cámara. Tocá «🎥 Iniciar Webcam» (o «📁 Subir JPEG») y esperá un segundo a que se vea el video antes de preguntar")
 		o.broadcast(sessionID, "error", map[string]interface{}{"error": errNoCam.Error()})
 		return AskResponse{}, errNoCam
@@ -583,6 +584,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 		RecentHistory: recentHistory,
 		HistoryTurns:  historyTurns,
 		Question:      questionText,
+		TextOnly:      req.TextOnly,
 		ImageJPEG:     frameBytes,
 		Reason:        string(reason),
 	})

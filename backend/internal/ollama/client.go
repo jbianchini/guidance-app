@@ -20,6 +20,7 @@ type HistoryTurn struct {
 
 // VisualQuery encapsulates the compact operational memory sent to the local VLM.
 type VisualQuery struct {
+	TextOnly          bool
 	SessionGoal       string
 	CurrentSteps      []string
 	RecentHistory     []string
@@ -207,8 +208,12 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 		Images  []string `json:"images,omitempty"`
 	}
 
+	systemPrompt := BuildSystemPrompt()
+	if q.TextOnly {
+		systemPrompt = "Sos GuideLocal. Respondé en español en una o dos frases breves, salvo que te pidan más detalle. Usá el contexto de la conversación. Esta consulta es de texto y no tiene una imagen actual. Si necesitás ver algo para responder, pedí que activen la cámara y reenvíen la pregunta. No describas imágenes como si las estuvieras viendo."
+	}
 	messages := []chatMessage{
-		{Role: "system", Content: BuildSystemPrompt()},
+		{Role: "system", Content: systemPrompt},
 	}
 
 	// Include clean multi-turn history (skipping any stale refusal turns)

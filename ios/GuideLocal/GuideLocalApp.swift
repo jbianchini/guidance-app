@@ -23,6 +23,7 @@ final class GuideModel: ObservableObject {
     @Published var error: String?
     @Published var messages: [ChatMessage] = []
     @Published var cameraOn = false
+    @Published private(set) var muted = UserDefaults.standard.bool(forKey: "GuideLocal.muted")
     @Published var scanning = false
     @Published var busy = false
     @Published var listening = false
@@ -103,11 +104,24 @@ final class GuideModel: ObservableObject {
         defer { busy = false }
 
         do {
-            if !cameraOn { try await openCamera() }
             let generation = mediaGeneration
-            let photo = try await camera.capture()
-            guard generation == mediaGeneration else { throw CancellationError() }
-            let jpeg = try resizedJPEG(photo)
+            let useCamera = cameraOn
+            struct Question: Encodable {
+                let question: String
+                let text_only: Bool
+                let image_base64: String?
+                let capture_timestamp: String?
+            }
+            var image: String?
+            var capturedAt: String?
+            if useCamera {
+                let photo = try await camera.capture()
+                guard generation == mediaGeneration else { throw CancellationError() }
+                image = try resizedJPEG(photo).base64EncodedString()
+                capturedAt = ISO8601DateFormatter().string(from: Date())
+            }
+            let request = Question(question: question, text_only: !useCamera,
+                                   image_base64: image, capture_timestamp: capturedAt)
             let link = try connection ?? PinnedConnection(address: device.address, fingerprint: device.fingerprint)
             connection = link
             if sessionID == nil {
@@ -122,10 +136,7 @@ final class GuideModel: ObservableObject {
             }
             guard let id = sessionID, generation == mediaGeneration else { throw CancellationError() }
             struct Reply: Decodable { let assistant_message: ChatMessage }
-            let reply: Reply = try await link.post("api/sessions/\(id)/ask", body: [
-                "question": question, "image_base64": jpeg.base64EncodedString(),
-                "capture_timestamp": ISO8601DateFormatter().string(from: Date())
-            ], token: device.token)
+            let reply: Reply = try await link.post("api/sessions/\(id)/ask", body: request, token: device.token)
             messages.append(reply.assistant_message)
             if mediaGeneration == generation, !listening { speak(reply.assistant_message.content) }
         } catch {
@@ -231,7 +242,14 @@ final class GuideModel: ObservableObject {
         if hadAudio { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
+    func toggleMute() {
+        muted.toggle()
+        UserDefaults.standard.set(muted, forKey: "GuideLocal.muted")
+        if muted { voice.stopSpeaking(at: .immediate) }
+    }
+
     private func speak(_ text: String) {
+        guard !muted else { return }
         voice.stopSpeaking(at: .immediate)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -326,6 +344,10 @@ struct GuideView: View {
                         Task { await model.toggleCamera() }
                     }.labelStyle(.iconOnly)
                     .disabled(model.busy && !model.cameraOn)
+                    Button(model.muted ? "Activar voz" : "Silenciar voz",
+                           systemImage: model.muted ? "speaker.slash" : "speaker.wave.2") {
+                        model.toggleMute()
+                    }.labelStyle(.iconOnly)
                     Button("Desvincular", systemImage: "link.badge.minus") { model.disconnect() }
                         .labelStyle(.iconOnly)
                         .disabled(model.busy)

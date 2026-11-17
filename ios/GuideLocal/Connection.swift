@@ -51,7 +51,7 @@ enum ConnectionError: LocalizedError {
         switch self {
         case .invalidCode: "El QR de GuideLocal no es válido."
         case .rejected(401): "La PC rechazó el acceso. Generá un QR nuevo y volvé a emparejar."
-        case .rejected(let status): "La PC devolvió un error ((status))."
+        case .rejected(let status): "La PC devolvió un error (\(status))."
         case .storage: "No se pudo guardar el emparejamiento."
         }
     }
@@ -75,7 +75,7 @@ final class PinnedConnection: NSObject, URLSessionTaskDelegate {
 
     func close() { session.invalidateAndCancel() }
 
-    func post<Result: Decodable>(_ path: String, body: [String: String], token: String? = nil) async throws -> Result {
+    func post<Result: Decodable>(_ path: String, body: some Encodable, token: String? = nil) async throws -> Result {
         let url = address.appendingPathComponent(path)
         var request = URLRequest(url: url, timeoutInterval: 75)
         request.httpMethod = "POST"
