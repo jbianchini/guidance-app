@@ -80,9 +80,10 @@ final class PinnedConnection: NSObject, URLSessionTaskDelegate {
     }
 
     func request<Result: Decodable>(_ path: String, method: String = "GET", body: Data? = nil,
-                                    token: String?, assisted: Bool = false) async throws -> Result {
+                                    token: String?, assisted: Bool = false, observeOnly: Bool = false) async throws -> Result {
         var url = address.appendingPathComponent(path)
         if assisted { url.append(queryItems: [URLQueryItem(name: "assisted", value: "true")]) }
+        if observeOnly { url.append(queryItems: [URLQueryItem(name: "observe_only", value: "true")]) }
         var request = URLRequest(url: url, timeoutInterval: 75)
         request.httpMethod = method
         request.httpBody = body

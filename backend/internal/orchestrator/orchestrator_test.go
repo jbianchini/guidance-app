@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -97,5 +99,61 @@ func TestOrchestratorEndToEndFlowAndHito2StaticDeduplication(t *testing.T) {
 	}
 	if _, _, err := orch.IngestFrame(context.Background(), sessID, sampleJPEG, time.Now().UTC()); err != policy.ErrSessionPaused {
 		t.Fatalf("expected ErrSessionPaused when ingesting frame in paused mode, got %v", err)
+	}
+}
+
+func TestFramesContinueDuringProactiveInference(t *testing.T) {
+	started, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"message":{"content":"SIN_AVISO"},"done":true}`))
+	}))
+	defer model.Close()
+	st, err := store.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	pol := policy.NewEngine(time.Second)
+	orch := New(st, store.NewFrameRingBuffer(5, 1024*1024), pol,
+		ollama.NewClient(model.URL, "test", 5*time.Second, false),
+		perception.NewClient("", time.Millisecond, false))
+	detail, err := orch.CreateSession("Avisame cuando se abra", session.ModeAssisted, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := detail.Session.ID
+	jpeg := []byte{0xff, 0xd8, 0xff, 0xd9}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() {
+		close(release)
+		<-finished
+		deadline := time.Now().Add(5 * time.Second)
+		for pol.IsVLMActive(id) && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	go func() {
+		defer close(finished)
+		orch.guideProactively(ctx, id, nil, nil, store.MemoryFrame{SessionID: id, Data: jpeg})
+	}()
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Ollama did not receive the request")
+	}
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("frame request waited for Ollama")
+	}
+	cancel()
+	if _, _, err := orch.IngestFrame(context.Background(), id, jpeg, time.Now()); err != nil {
+		t.Fatalf("cannot ingest while Ollama is running: %v", err)
+	}
+	if !pol.IsVLMActive(id) {
+		t.Fatal("inference stopped before the model responded")
 	}
 }

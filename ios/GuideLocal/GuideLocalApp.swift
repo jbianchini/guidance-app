@@ -70,6 +70,7 @@ final class GuideModel: ObservableObject {
     private var mediaGeneration = UUID()
     private var connection: PinnedConnection?
     private var sessionID: String?
+    private var creatingSession: Task<String, Error>?
     private var observation: Task<Void, Never>?
     private var visualGoalSet = false
     private var openingCamera = false
@@ -100,11 +101,20 @@ final class GuideModel: ObservableObject {
 
     private func session(using link: PinnedConnection, device: Device) async throws -> String {
         if let sessionID { return sessionID }
-        let created: Snapshot = try await link.post("api/sessions", body: [
-            "goal": "Asistencia visual en vivo", "mode": "on_demand"
-        ], token: device.token)
-        sessionID = created.session.id
-        return created.session.id
+        if let creatingSession { return try await creatingSession.value }
+        let creation = Task {
+            let created: Snapshot = try await link.post("api/sessions", body: [
+                "goal": "Asistencia visual en vivo", "mode": "on_demand"
+            ], token: device.token)
+            try Task.checkCancellation()
+            sessionID = created.session.id
+            return created.session.id
+        }
+        creatingSession = creation
+        defer {
+            if !creation.isCancelled { creatingSession = nil }
+        }
+        return try await creation.value
     }
 
     private func startObservation() {
@@ -150,7 +160,7 @@ final class GuideModel: ObservableObject {
                     ))
                     lastSent = newest.date
                     let accepted: AcceptedFrame = try await link.request("api/sessions/\(id)/frames", method: "POST",
-                                                                  body: body, token: device.token, assisted: true)
+                                                                  body: body, token: device.token, assisted: true, observeOnly: busy)
                     if !Task.isCancelled, generation == mediaGeneration, reference == objectReference {
                         referenceVisible = accepted.reference_visible
                         if accepted.learned_new_view == true { lastLearnedView = Date() }
@@ -159,8 +169,8 @@ final class GuideModel: ObservableObject {
                     guard !Task.isCancelled, generation == mediaGeneration else { break }
                     let known = Set(messages.map(\.id))
                     let incoming = (snapshot.messages ?? []).filter { $0.role == "assistant" && !known.contains($0.id) }
-                    messages.append(contentsOf: incoming)
-                    if !listening, let latest = incoming.last { speak(latest.content) }
+                    if !busy { messages.append(contentsOf: incoming) }
+                    if !busy, !listening, let latest = incoming.last { speak(latest.content) }
                     try await Task.sleep(until: started.advanced(by: .seconds(1)), clock: .continuous)
                 }
             } catch {
@@ -304,8 +314,6 @@ final class GuideModel: ObservableObject {
         }
 
         do {
-            let previousObservation = stopObservation()
-            await previousObservation?.value
             let generation = mediaGeneration
             let useCamera = cameraOn
             struct Question: Encodable {
@@ -336,9 +344,20 @@ final class GuideModel: ObservableObject {
             }
             guard generation == mediaGeneration else { throw CancellationError() }
             struct Reply: Decodable { let assistant_message: ChatMessage }
-            let reply: Reply = try await link.post("api/sessions/\(id)/ask", body: request, token: device.token)
-            messages.append(reply.assistant_message)
-            if mediaGeneration == generation, !listening { speak(reply.assistant_message.content) }
+            let retryUntil = ContinuousClock.now.advanced(by: .seconds(65))
+            while true {
+                guard generation == mediaGeneration else { throw CancellationError() }
+                do {
+                    let reply: Reply = try await link.post("api/sessions/\(id)/ask", body: request, token: device.token)
+                    if !messages.contains(where: { $0.id == reply.assistant_message.id }) {
+                        messages.append(reply.assistant_message)
+                        if mediaGeneration == generation, !listening { speak(reply.assistant_message.content) }
+                    }
+                    break
+                } catch ConnectionError.rejected(409) where ContinuousClock.now < retryUntil {
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+            }
         } catch {
             messages.removeAll { $0.id == message.id }
             draft = [question, draft].filter { !$0.isEmpty }.joined(separator: " ")
@@ -488,6 +507,8 @@ final class GuideModel: ObservableObject {
         suspendMedia()
         connection?.close()
         connection = nil
+        creatingSession?.cancel()
+        creatingSession = nil
         sessionID = nil
         visualGoalSet = false
         clearReference()

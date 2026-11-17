@@ -273,7 +273,7 @@ func (o *Orchestrator) referenceVisibility(sessionID string, reference, frame []
 }
 
 // IngestReferencedFrame only enables automatic reasoning when the marked object is visible.
-func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte) (store.MemoryFrame, session.FrameBufferStats, bool, bool, error) {
+func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte, observeOnly bool) (store.MemoryFrame, session.FrameBufferStats, bool, bool, error) {
 	if err := o.frames.ValidateJPEG(jpegData); err != nil {
 		return store.MemoryFrame{}, o.frames.Stats(sessionID), false, false, err
 	}
@@ -281,7 +281,7 @@ func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID stri
 	var frame store.MemoryFrame
 	var stats session.FrameBufferStats
 	var err error
-	if visible {
+	if visible && !observeOnly {
 		frame, stats, err = o.IngestAssistedFrame(ctx, sessionID, jpegData, capturedAt, earlier...)
 	} else {
 		frame, stats, err = o.IngestFrame(ctx, sessionID, jpegData, capturedAt)
@@ -466,7 +466,16 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 		slog.Info("proactive_skipped", "session_id", sessionID, "frame_id", after.FrameID, "reason", err.Error())
 		return
 	}
-	defer o.policy.ReleaseVLM(sessionID)
+	// Reserve the slot before returning the frame response. Frames that arrive
+	// during inference can still be tracked, and never queue more inference.
+	go func() {
+		defer o.policy.ReleaseVLM(sessionID)
+		o.evaluateProactively(context.WithoutCancel(ctx), messages, goal, activeStep, history, earlier, after)
+	}()
+}
+
+func (o *Orchestrator) evaluateProactively(ctx context.Context, messages []session.ConversationMessage, goal string, activeStep []string, history []ollama.HistoryTurn, earlier [][]byte, after store.MemoryFrame) {
+	sessionID := after.SessionID
 
 	const instruction = "Las capturas están en orden temporal. Primero comprobá si los elementos necesarios para evaluar el objetivo y el paso actual se ven con claridad en las últimas capturas. Si el objeto está fuera de cuadro, tapado o no se distingue, respondé SIN_AVISO. Si se ve pero el usuario todavía no hizo el movimiento, también respondé SIN_AVISO. Solo si observás evidencia nueva de progreso verificable o un error concreto que podés corregir, devolvé dos líneas: EVIDENCIA: el cambio directamente visible en la secuencia; AVISO: una frase corta para el usuario. Para confirmar una acción observá el resultado o el movimiento completo: sostener o inclinar una pava no demuestra que entró agua al mate. No inventes estados, no repitas avisos y no describas tu razonamiento."
 	started := time.Now()
@@ -504,7 +513,7 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 		}
 	}
 	latest, err := o.store.GetSession(sessionID)
-	if err != nil || latest.Mode != session.ModeAssisted || latest.Goal != current.Goal || ctx.Err() != nil {
+	if err != nil || latest.Mode != session.ModeAssisted || strings.TrimSpace(latest.Goal) != goal || ctx.Err() != nil {
 		return
 	}
 	message, err := o.store.AddMessage(sessionID, "assistant", answer, savedRun.ID, after.FrameID)
@@ -578,6 +587,12 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 		reason = policy.TriggerAnalyzeNow
 	}
 
+	if err := o.policy.TryAcquireVLM(sessionID, sess.Mode, reason, time.Now().UTC()); err != nil {
+		o.broadcast(sessionID, "error", map[string]interface{}{"error": err.Error()})
+		return AskResponse{}, err
+	}
+	defer o.policy.ReleaseVLM(sessionID)
+
 	var frameID string
 	var frameBytes []byte
 	if !req.TextOnly && len(req.InlineJPEG) > 0 {
@@ -599,12 +614,6 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 		o.broadcast(sessionID, "error", map[string]interface{}{"error": errNoCam.Error()})
 		return AskResponse{}, errNoCam
 	}
-
-	if err := o.policy.TryAcquireVLM(sessionID, sess.Mode, reason, time.Now().UTC()); err != nil {
-		o.broadcast(sessionID, "error", map[string]interface{}{"error": err.Error()})
-		return AskResponse{}, err
-	}
-	defer o.policy.ReleaseVLM(sessionID)
 
 	o.broadcast(sessionID, "status", map[string]interface{}{
 		"state":    "thinking",

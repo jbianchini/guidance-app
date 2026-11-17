@@ -259,13 +259,17 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 	var referenceVisible *bool
 	var learnedNewView bool
 	ingest := s.orch.IngestFrame
+	observeOnly := r.URL.Query().Get("observe_only") == "true"
 	if r.URL.Query().Get("assisted") == "true" {
 		ingest = func(ctx context.Context, id string, jpeg []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
 			if len(reference) != 0 {
-				frame, stats, visible, added, err := s.orch.IngestReferencedFrame(ctx, id, jpeg, capturedAt, reference, sequence)
+				frame, stats, visible, added, err := s.orch.IngestReferencedFrame(ctx, id, jpeg, capturedAt, reference, sequence, observeOnly)
 				referenceVisible = &visible
 				learnedNewView = added
 				return frame, stats, err
+			}
+			if observeOnly {
+				return s.orch.IngestFrame(ctx, id, jpeg, capturedAt)
 			}
 			return s.orch.IngestAssistedFrame(ctx, id, jpeg, capturedAt, sequence...)
 		}
