@@ -171,6 +171,7 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 
 	contentType := r.Header.Get("Content-Type")
 	var sequence [][]byte
+	var reference []byte
 	switch {
 	case strings.HasPrefix(contentType, "multipart/form-data"):
 		if err := r.ParseMultipartForm(maxBytes); err != nil {
@@ -211,6 +212,7 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 			ImageBase64      string   `json:"image_base64"`
 			CaptureTimestamp string   `json:"capture_timestamp"`
 			EarlierFrames    []string `json:"earlier_frames"`
+			ReferenceBase64  string   `json:"reference_base64"`
 		}
 		if err := decodeJSON(r, &body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -220,6 +222,19 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "expected at most three earlier frames in assisted mode")
 			return
 		}
+		if body.ReferenceBase64 != "" {
+			if r.URL.Query().Get("assisted") != "true" || len(body.ReferenceBase64) > 1<<18 {
+				writeError(w, http.StatusBadRequest, "invalid assisted reference")
+				return
+			}
+			var err error
+			reference, err = base64.StdEncoding.DecodeString(body.ReferenceBase64)
+			if err != nil || len(reference) == 0 {
+				writeError(w, http.StatusBadRequest, "invalid reference image")
+				return
+			}
+		}
+
 		for _, encoded := range body.EarlierFrames {
 			frame, err := base64.StdEncoding.DecodeString(encoded)
 			if err != nil {
@@ -244,6 +259,9 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 	ingest := s.orch.IngestFrame
 	if r.URL.Query().Get("assisted") == "true" {
 		ingest = func(ctx context.Context, id string, jpeg []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
+			if len(reference) != 0 {
+				return s.orch.IngestReferencedFrame(ctx, id, jpeg, capturedAt, reference, sequence)
+			}
 			return s.orch.IngestAssistedFrame(ctx, id, jpeg, capturedAt, sequence...)
 		}
 	}

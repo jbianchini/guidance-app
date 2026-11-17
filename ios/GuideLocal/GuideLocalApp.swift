@@ -23,6 +23,9 @@ final class GuideModel: ObservableObject {
     @Published var error: String?
     @Published var messages: [ChatMessage] = []
     @Published var cameraOn = false
+    @Published var markingReference = false
+    @Published private(set) var hasReference = false
+    private var objectReference: Data?
     @Published private(set) var muted = UserDefaults.standard.bool(forKey: "GuideLocal.muted")
     @Published var scanning = false
     @Published var busy = false
@@ -63,6 +66,7 @@ final class GuideModel: ObservableObject {
         let image_base64: String
         let capture_timestamp: String
         let earlier_frames: [String]
+        let reference_base64: String?
     }
 
     private struct AcceptedFrame: Decodable {
@@ -115,7 +119,8 @@ final class GuideModel: ObservableObject {
                     let body = try JSONEncoder().encode(FrameWindow(
                         image_base64: newest.jpeg.base64EncodedString(),
                         capture_timestamp: ISO8601DateFormatter().string(from: newest.date),
-                        earlier_frames: samples.map { $0.jpeg.base64EncodedString() }
+                        earlier_frames: samples.map { $0.jpeg.base64EncodedString() },
+                        reference_base64: objectReference?.base64EncodedString()
                     ))
                     lastSent = newest.date
                     let _: AcceptedFrame = try await link.request("api/sessions/\(id)/frames", method: "POST",
@@ -185,6 +190,7 @@ final class GuideModel: ObservableObject {
             _ = stopObservation()
             camera.stop()
             cameraOn = false
+            markingReference = false
             return
         }
         guard !openingCamera else { return }
@@ -195,6 +201,45 @@ final class GuideModel: ObservableObject {
             startObservation()
         }
         catch { self.error = error.localizedDescription }
+    }
+
+    func markObject() async {
+        guard cameraOn, !busy else { return }
+        if !markingReference {
+            markingReference = true
+            return
+        }
+        busy = true
+        let generation = mediaGeneration
+        defer {
+            busy = false
+            startObservation()
+        }
+        let previous = stopObservation()
+        await previous?.value
+        do {
+            let data = try await camera.capture()
+            guard cameraOn, generation == mediaGeneration else { return }
+            guard let image = UIImage(data: data)?.cgImage else { throw CameraError.unavailable }
+            let side = min(image.width, image.height) / 3
+            let region = CGRect(x: (image.width - side) / 2, y: (image.height - side) / 2, width: side, height: side)
+            guard let crop = image.cropping(to: region),
+                  let jpeg = UIImage(cgImage: crop).jpegData(compressionQuality: 0.75) else {
+                throw CameraError.unavailable
+            }
+            objectReference = jpeg
+            hasReference = true
+            markingReference = false
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func clearReference() {
+        objectReference = nil
+        hasReference = false
+        markingReference = false
     }
 
     private func openCamera() async throws {
@@ -393,6 +438,7 @@ final class GuideModel: ObservableObject {
         _ = stopObservation()
         camera.stop()
         cameraOn = false
+        markingReference = false
         scanning = false
         stopDictation()
         voice.stopSpeaking(at: .immediate)
@@ -404,6 +450,7 @@ final class GuideModel: ObservableObject {
         connection = nil
         sessionID = nil
         visualGoalSet = false
+        clearReference()
         Device.remove()
         device = nil
         messages = []
@@ -423,8 +470,35 @@ struct GuideView: View {
             VStack {
                 if model.scanning || model.cameraOn {
                     CameraPreview(session: model.camera.session)
-                        .frame(height: 190)
+                        .frame(width: 108, height: 192)
+                        .overlay {
+                            if model.markingReference {
+                                Rectangle().stroke(.yellow, lineWidth: 2)
+                                    .frame(width: 36, height: 36)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         .clipShape(.rect(cornerRadius: 12))
+                }
+                if model.cameraOn {
+                    if model.markingReference {
+                        Text("Acercá el objeto hasta que llene el recuadro.")
+                            .font(.footnote)
+                    }
+                    HStack {
+                        Button(model.markingReference ? "Guardar referencia" : "Marcar objeto") {
+                            Task { await model.markObject() }
+                        }
+                        .disabled(model.busy)
+                        if model.hasReference || model.markingReference {
+                            Button(model.markingReference ? "Cancelar" : "Quitar referencia") {
+                                if model.markingReference { model.markingReference = false }
+                                else { model.clearReference() }
+                            }
+                            .disabled(model.busy)
+                        }
+                    }
+                    .font(.footnote)
                 }
                 if model.device == nil {
                     Text("Abrí «Emparejar iPhone» en la PC y escaneá el QR.")

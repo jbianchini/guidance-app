@@ -122,3 +122,5 @@
 
 - Observación secuencial: el iPhone toma muestras cada 500 ms en RAM en paralelo al envío y entrega cuatro cuadros en orden. Un aviso automático requiere el formato de evidencia y aviso. La visibilidad todavía se decide dentro de la consulta al VLM. Falta validar la tarea del mate con cámara real. Rectosaurio actualizado y verificado con Ollama disponible.
 - Voz iOS: selector de voces del sistema en español, preferencia persistente y prueba de pronunciación.
+
+- Filtro de visibilidad por referencia opcional en Perception del backend Go, con marcado desde el iPhone. Probado con cuadros sintéticos presentes, ausentes y parcialmente tapados. Backend verificado en Rectosaurio. Pendiente validación con el mate real y reconocimiento automático sin marcar.

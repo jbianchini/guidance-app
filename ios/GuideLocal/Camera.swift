@@ -123,6 +123,9 @@ struct CameraPreview: UIViewRepresentable {
         if let layer = view.layer as? AVCaptureVideoPreviewLayer {
             layer.session = session
             layer.videoGravity = .resizeAspectFill
+            if let connection = layer.connection, connection.isVideoRotationAngleSupported(90) {
+                connection.videoRotationAngle = 90
+            }
         }
         return view
     }

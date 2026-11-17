@@ -232,6 +232,17 @@ func (o *Orchestrator) IngestAssistedFrame(ctx context.Context, sessionID string
 	return o.ingestFrame(ctx, sessionID, jpegData, capturedAt, true, earlier...)
 }
 
+// IngestReferencedFrame only enables automatic reasoning when the marked object is visible.
+func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte) (store.MemoryFrame, session.FrameBufferStats, error) {
+	if err := o.frames.ValidateJPEG(jpegData); err != nil {
+		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
+	}
+	if !perception.ReferenceVisible(reference, jpegData) {
+		return o.IngestFrame(ctx, sessionID, jpegData, capturedAt)
+	}
+	return o.IngestAssistedFrame(ctx, sessionID, jpegData, capturedAt, earlier...)
+}
+
 func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, assisted bool, earlier ...[]byte) (store.MemoryFrame, session.FrameBufferStats, error) {
 	sess, err := o.store.GetSession(sessionID)
 	if err != nil {
