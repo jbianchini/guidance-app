@@ -6,30 +6,13 @@
 
 ---
 
-## 1. Punto de Retoma Actual (Handoff Snapshot)
+## Punto de retoma actual
 
-**Retoma para la próxima sesión (2026-11-17).** Implementar [Observación continua en iPhone](./SPEC.md#observación-continua-en-iphone). Ver [Estado y plan de retoma](#estado-y-plan-de-retoma-de-observación-2026-11-17) para el despliegue actual, las pruebas y el orden de trabajo.
+**17 de noviembre de 2026.** El cliente principal es el iPhone y Rectosaurio sirve GuideLocal con Gemma 4 12B. El siguiente incremento es [Observación continua en iPhone](SPEC.md#5-observación-continua-en-iphone). El [estado y plan de retoma](#estado-y-plan-de-retoma-de-observación-2026-11-17) detalla qué está desplegado, qué se probó y qué falta. La [aceptación](SPEC.md#7-aceptación-para-el-siguiente-incremento) se ejecuta con el iPhone y Rectosaurio.
 
-- **Última actualización:** 2026-11-04
-- **Estado general:** **Hito 0, Hito 1 e Hito 2 COMPLETADOS y verificados.**
-- **Hito actual en espera de inicio:** **Hito 3 — Intervención proactiva controlada** + validación física de GPU en PC Windows con RTX 2060 12 GB.
-- **Qué funciona hoy:**
-  - Monorepo completo (`backend/` en Go, `perception/` en Python con pipeline escalonado Hito 2, `frontend/` en React + TypeScript + Vite + bundle estático en `frontend/dist/`).
-  - **Hito 2 activo:**
-    - Detección de cambio de escena y calidad de imagen (`OpenCVProvider` en `perception/app/providers/opencv.py` + adaptador local en Go `backend/internal/perception/client.go`).
-    - Deduplicación de cuadros en escena estática (`static_frames_skipped`): cuando la escena no cambia, se descarta el frame repetido, no se invoca YOLOX ni SigLIP2 y **no se dispara el VLM**.
-    - Ejecución condicional de `YOLOXProvider` (`object_detected`) y `SigLIP2Provider` (`semantic_match`) únicamente tras un cambio de escena.
-    - Generador dinámico de **Catálogo de Descripciones Candidatas** dependiente del objetivo y paso actual (`backend/internal/perception/catalog.go`).
-    - Panel `EventsPanel` en la UI web mostrando el catálogo SigLIP2 activo, contadores de deduplicación y el flujo en tiempo real de eventos normalizados por WebSocket.
-- **Qué debe hacer el próximo agente:**
-  1. Correr `./scripts/smoke-test.sh` (o `.\scripts\smoke-test.ps1` en Windows) para confirmar que Hito 0, 1 y 2 siguen en verde.
-  2. Si la tarea es iniciar el **Hito 3 (Intervención proactiva controlada)**:
-     - Extender `backend/internal/policy/policy.go` y `backend/internal/orchestrator/orchestrator.go` para que en modo `assisted`, cuando se produzca un cambio de escena persistente + correlación semántica alta con el paso actual + superación de umbral, se proponga una intervención automática del VLM respetando el cooldown de 45 s y un interruptor «No me interrumpas» en la UI.
-     - Registrar el motivo exacto de cada intervención o descarte por cooldown.
+Los registros de hitos y aceptación que siguen corresponden a la propuesta inicial y al desarrollo del cliente web.
 
----
-
-## 2. Progreso por Hitos (`SPEC.md` Sección 9)
+## 2. Progreso histórico por hitos
 
 ### Hito 0 — Bootstrap reproducible ✅ COMPLETADO
 - [x] Estructura de monorepo (`backend/`, `perception/`, `frontend/`, `scripts/`, `docs/`, `tests/fixtures/`).
@@ -72,7 +55,7 @@
 
 ---
 
-## 3. Estado de Pruebas de Aceptación E2E (`SPEC.md` Sección 12)
+## 3. Pruebas históricas de aceptación E2E
 
 | # | Criterio de aceptación | Estado | Evidencia / Notas para el próximo agente |
 |---|---|---|---|
