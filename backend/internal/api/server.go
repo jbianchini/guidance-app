@@ -256,11 +256,14 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var referenceVisible *bool
 	ingest := s.orch.IngestFrame
 	if r.URL.Query().Get("assisted") == "true" {
 		ingest = func(ctx context.Context, id string, jpeg []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
 			if len(reference) != 0 {
-				return s.orch.IngestReferencedFrame(ctx, id, jpeg, capturedAt, reference, sequence)
+				frame, stats, visible, err := s.orch.IngestReferencedFrame(ctx, id, jpeg, capturedAt, reference, sequence)
+				referenceVisible = &visible
+				return frame, stats, err
 			}
 			return s.orch.IngestAssistedFrame(ctx, id, jpeg, capturedAt, sequence...)
 		}
@@ -271,14 +274,18 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, map[string]interface{}{
+	response := map[string]interface{}{
 		"frame_id":          frame.FrameID,
 		"session_id":        frame.SessionID,
 		"capture_timestamp": frame.CapturedAt,
 		"size_bytes":        len(frame.Data),
 		"persisted_to_disk": false,
 		"buffer_stats":      stats,
-	})
+	}
+	if referenceVisible != nil {
+		response["reference_visible"] = *referenceVisible
+	}
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {

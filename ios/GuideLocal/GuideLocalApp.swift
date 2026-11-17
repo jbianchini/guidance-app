@@ -43,6 +43,7 @@ final class GuideModel: ObservableObject {
     @Published var cameraOn = false
     @Published var markingReference = false
     @Published private(set) var hasReference = false
+    @Published private(set) var referenceVisible: Bool?
     private var objectReference: Data?
     @Published private(set) var muted = UserDefaults.standard.bool(forKey: "GuideLocal.muted")
     @Published var scanning = false
@@ -92,6 +93,7 @@ final class GuideModel: ObservableObject {
 
     private struct AcceptedFrame: Decodable {
         let frame_id: String
+        let reference_visible: Bool?
     }
 
     private func session(using link: PinnedConnection, device: Device) async throws -> String {
@@ -137,15 +139,19 @@ final class GuideModel: ObservableObject {
                     }
                     let window = Array(recent.suffix(8))
                     let samples = (0..<3).map { window[$0 * (window.count - 1) / 3] }
+                    let reference = objectReference
                     let body = try JSONEncoder().encode(FrameWindow(
                         image_base64: newest.jpeg.base64EncodedString(),
                         capture_timestamp: ISO8601DateFormatter().string(from: newest.date),
                         earlier_frames: samples.map { $0.jpeg.base64EncodedString() },
-                        reference_base64: objectReference?.base64EncodedString()
+                        reference_base64: reference?.base64EncodedString()
                     ))
                     lastSent = newest.date
-                    let _: AcceptedFrame = try await link.request("api/sessions/\(id)/frames", method: "POST",
+                    let accepted: AcceptedFrame = try await link.request("api/sessions/\(id)/frames", method: "POST",
                                                                   body: body, token: device.token, assisted: true)
+                    if !Task.isCancelled, generation == mediaGeneration, reference == objectReference {
+                        referenceVisible = accepted.reference_visible
+                    }
                     let snapshot: Snapshot = try await link.request("api/sessions/\(id)", token: device.token)
                     guard !Task.isCancelled, generation == mediaGeneration else { break }
                     let known = Set(messages.map(\.id))
@@ -159,6 +165,7 @@ final class GuideModel: ObservableObject {
                     self.error = error.localizedDescription
                     camera.stop()
                     cameraOn = false
+                    referenceVisible = nil
                 }
             }
         }
@@ -211,6 +218,7 @@ final class GuideModel: ObservableObject {
             _ = stopObservation()
             camera.stop()
             cameraOn = false
+            referenceVisible = nil
             markingReference = false
             return
         }
@@ -248,6 +256,7 @@ final class GuideModel: ObservableObject {
                   let jpeg = UIImage(cgImage: crop).jpegData(compressionQuality: 0.75) else {
                 throw CameraError.unavailable
             }
+            referenceVisible = nil
             objectReference = jpeg
             hasReference = true
             markingReference = false
@@ -258,6 +267,7 @@ final class GuideModel: ObservableObject {
     }
 
     func clearReference() {
+        referenceVisible = nil
         objectReference = nil
         hasReference = false
         markingReference = false
@@ -459,6 +469,7 @@ final class GuideModel: ObservableObject {
         _ = stopObservation()
         camera.stop()
         cameraOn = false
+        referenceVisible = nil
         markingReference = false
         scanning = false
         stopDictation()
@@ -502,6 +513,13 @@ struct GuideView: View {
                         .clipShape(.rect(cornerRadius: 12))
                 }
                 if model.cameraOn {
+                    if model.hasReference && !model.markingReference {
+                        let visible = model.referenceVisible
+                        Label(visible == true ? "Objeto detectado" : visible == false ? "Objeto fuera de vista" : "Buscando objeto",
+                              systemImage: "circle.fill")
+                            .foregroundStyle(visible == true ? Color.green : visible == false ? Color.yellow : Color.secondary)
+                            .font(.footnote)
+                    }
                     if model.markingReference {
                         Text("Acercá el objeto hasta que llene el recuadro.")
                             .font(.footnote)

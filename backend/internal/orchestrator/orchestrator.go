@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -233,14 +234,23 @@ func (o *Orchestrator) IngestAssistedFrame(ctx context.Context, sessionID string
 }
 
 // IngestReferencedFrame only enables automatic reasoning when the marked object is visible.
-func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte) (store.MemoryFrame, session.FrameBufferStats, error) {
+func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte) (store.MemoryFrame, session.FrameBufferStats, bool, error) {
 	if err := o.frames.ValidateJPEG(jpegData); err != nil {
-		return store.MemoryFrame{}, o.frames.Stats(sessionID), err
+		return store.MemoryFrame{}, o.frames.Stats(sessionID), false, err
 	}
-	if !perception.ReferenceVisible(reference, jpegData) {
-		return o.IngestFrame(ctx, sessionID, jpegData, capturedAt)
+	visible := perception.ReferenceVisible(reference, jpegData)
+	var frame store.MemoryFrame
+	var stats session.FrameBufferStats
+	var err error
+	if visible {
+		frame, stats, err = o.IngestAssistedFrame(ctx, sessionID, jpegData, capturedAt, earlier...)
+	} else {
+		frame, stats, err = o.IngestFrame(ctx, sessionID, jpegData, capturedAt)
 	}
-	return o.IngestAssistedFrame(ctx, sessionID, jpegData, capturedAt, earlier...)
+	if err == nil {
+		slog.Info("reference_checked", "session_id", sessionID, "frame_id", frame.FrameID, "visible", visible)
+	}
+	return frame, stats, visible, err
 }
 
 func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, assisted bool, earlier ...[]byte) (store.MemoryFrame, session.FrameBufferStats, error) {
@@ -364,6 +374,11 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 		o.broadcast(sessionID, "observation", obsQual)
 	}
 
+	if assisted {
+		slog.Info("proactive_frame_checked", "session_id", sessionID, "frame_id", frame.FrameID,
+			"mode", sess.Mode, "scene_changed", analysis.SceneChanged, "initial_frame", analysis.IsInitialFrame,
+			"quality_ok", analysis.QualityOK, "has_previous", len(previous.Data) != 0)
+	}
 	if assisted && sess.Mode == session.ModeAssisted && analysis.SceneChanged &&
 		!analysis.IsInitialFrame && analysis.QualityOK && len(previous.Data) != 0 {
 		if len(earlier) == 0 {
@@ -409,6 +424,7 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 	}
 
 	if err := o.policy.TryAcquireVLM(sessionID, current.Mode, policy.TriggerProactive, time.Now()); err != nil {
+		slog.Info("proactive_skipped", "session_id", sessionID, "frame_id", after.FrameID, "reason", err.Error())
 		return
 	}
 	defer o.policy.ReleaseVLM(sessionID)
@@ -439,6 +455,7 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 	}
 
 	answer := proactiveNotice(result.Answer)
+	slog.Info("proactive_evaluated", "session_id", sessionID, "frame_id", after.FrameID, "has_notice", answer != "")
 	if answer == "" || result.VisualUncertain {
 		return
 	}
