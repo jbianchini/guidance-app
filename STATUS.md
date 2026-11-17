@@ -126,3 +126,5 @@
 - Filtro de visibilidad por referencia opcional en Perception del backend Go, con marcado desde el iPhone. Probado con cuadros sintéticos presentes, ausentes y parcialmente tapados. Backend verificado en Rectosaurio. Pendiente validación con el mate real y reconocimiento automático sin marcar.
 
 - Secuencias de más de dos cuadros solicitan un contexto de 8192 tokens. Verificado en Rectosaurio con una consulta automática de cuatro imágenes, una respuesta correcta de la API y cero errores del modelo. La voz del iPhone tiene cuatro velocidades persistentes. Falta repetir la prueba con el mate.
+
+- La vista previa y el recuadro de marcado se ampliaron al doble durante el encuadre. Se compiló e instaló en el iPhone.

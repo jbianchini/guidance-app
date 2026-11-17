@@ -491,11 +491,11 @@ struct GuideView: View {
             VStack {
                 if model.scanning || model.cameraOn {
                     CameraPreview(session: model.camera.session)
-                        .frame(width: 108, height: 192)
+                        .frame(width: model.markingReference ? 216 : 108, height: model.markingReference ? 384 : 192)
                         .overlay {
                             if model.markingReference {
                                 Rectangle().stroke(.yellow, lineWidth: 2)
-                                    .frame(width: 36, height: 36)
+                                    .frame(width: 72, height: 72)
                                     .allowsHitTesting(false)
                             }
                         }
