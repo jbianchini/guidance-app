@@ -8,6 +8,8 @@
 
 ## 1. Punto de Retoma Actual (Handoff Snapshot)
 
+**Retoma para la próxima sesión (2026-11-17).** Implementar [Observación continua en iPhone](./SPEC.md#observación-continua-en-iphone). Ver [Estado y plan de retoma](#estado-y-plan-de-retoma-de-observación-2026-11-17) para el despliegue actual, las pruebas y el orden de trabajo.
+
 - **Última actualización:** 2026-11-04
 - **Estado general:** **Hito 0, Hito 1 e Hito 2 COMPLETADOS y verificados.**
 - **Hito actual en espera de inicio:** **Hito 3 — Intervención proactiva controlada** + validación física de GPU en PC Windows con RTX 2060 12 GB.
@@ -139,7 +141,7 @@
 
 - Vista de cámara iOS adaptable al espacio disponible, con encuadre 9:16 y guía de marcado proporcional. El chat conserva una zona desplazable al haber mensajes. Compilación e instalación en iPhone verificadas.
 
-- La comparación de referencia ahora promedia muestras, busca en más posiciones y cubre escalas de 50 a 200  on un umbral de contraste menor. Pasó go test ./... y el health del backend actualizado en Rectosaurio. Pendiente comprobar la referencia real del mate.
+- La comparación de referencia ahora promedia muestras, busca en más posiciones y cubre escalas de 50 a 200 % con un umbral de contraste menor. Pasó go test ./... y el health del backend actualizado en Rectosaurio. Pendiente comprobar la referencia real del mate.
 
 ### Referencias de múltiples ángulos (2026-11-17)
 
@@ -148,3 +150,11 @@
 - Pasó `go test ./...`, incluida la prueba de aprendizaje, desaparición y recuperación con una transición sintética. El backend compilado se desplegó en Rectosaurio y pasó el chequeo de salud. Pendiente validar un giro real con la caja de auriculares y revisar `learned_views`.
 
 - El backend emite `learned_new_view` al incorporar un ángulo, incluso cuando reemplaza uno de los tres guardados. iOS muestra «Aprendiendo…» en azul durante dos segundos. Pasó go test ./..., instalación en iPhone y health de Rectosaurio. Pendiente ver el indicador durante un giro real.
+
+
+### Estado y plan de retoma de Observación (2026-11-17)
+
+- **Desplegado.** Rectosaurio usa `gemma4:12b` desde su configuración local. Después del reinicio, `/api/health` confirmó que Ollama estaba accesible y que Gemma era el modelo configurado e instalado. El iPhone ya tiene seguimiento por referencia, hasta tres vistas adicionales en RAM y el aviso breve «Aprendiendo…». El aprendizaje de vistas lo hace el rastreador por separado.
+- **Prueba directa, fuera de la app.** Con tres fotos, Gemma y los dos Qwen reconocieron abierto y cerrado, pero los tres adivinaron o confundieron el objeto cuando una mano tapó la tapa. Con Gemma, una respuesta estructurada de estado y evidencia distinguió abierta, cerrada e indeterminada en las tres fotos, en 2,0–2,4 s por consulta en esa tanda. En la foto tapada Gemma dijo que el estuche no se veía, aunque una parte asomaba. Falta integrar el contrato y validarlo con secuencias reales.
+- **Última prueba en vivo.** Dos consultas de chat tardaron 11–13 s y una evaluación automática se canceló a los 12 s. Cuando se consultó el estado, seguían llegando cuadros y no había inferencia activa. iOS pausa el seguimiento mientras espera el chat y la sesión quedó con «¿Y ahora?» como objetivo. La sesión no permitió verificar cuántos ángulos se incorporaron.
+- **Plan.** (1) Desacoplar el seguimiento y la recepción de cuadros de las consultas al modelo. (2) Habilitar Observación sin objetivo y conservar la instrucción explícita ante preguntas de seguimiento. (3) Validar el formato de estado y evidencia, silenciar estados indeterminados y evitar avisos repetidos. (4) Exponer el contador de vistas y registrar incorporaciones y descartes. (5) Ejecutar la aceptación del spec en el iPhone con Rectosaurio.

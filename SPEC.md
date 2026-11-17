@@ -245,6 +245,17 @@ Métricas por sesión:
 9. **Recurso GPU:** ejecutar 10 consultas consecutivas; sin OOM ni caída; documentar VRAM/p95 medidos.
 10. **Regresión automatizada:** unit tests Go (policy, memory), Python (con fixtures, mocks), frontend (componentes), y smoke test E2E sin descargar modelos.
 
+### Observación continua en iPhone
+
+- El botón de cámara activa y desactiva Observación. El chat está disponible en ambos estados. Con Observación desactivada se detienen la captura continua y los avisos pendientes.
+- La observación puede empezar sin un objetivo previo. Una instrucción explícita, como «Avisame cuando se abra», delimita qué cambio interesa. Preguntas de seguimiento como «¿Y ahora?» conservan el objetivo vigente.
+- La captura y el seguimiento de la referencia continúan mientras el modelo procesa una consulta de chat o una evaluación automática.
+- Un cambio de ángulo, encuadre o iluminación no genera un aviso. Un cambio visible y relevante en el objeto o la tarea genera un aviso breve, una sola vez por transición. Si falta evidencia porque el objeto está tapado, fuera de cuadro o borroso, la observación espera.
+- Para evaluar un estado visual, devolver un estado y una evidencia visible en un formato estructurado. En la prueba del estuche, los estados son ABIERTA, CERRADA e INDETERMINADA. La tapa levantada o el interior expuesto indica apertura. La unión visible con la tapa encajada indica cierre. Si el estado es indeterminado, no se publica una confirmación automática. En una pregunta directa se puede pedir el ángulo que falta para confirmarlo.
+- Las capturas y referencias se mantienen en RAM. Registrar las incorporaciones de ángulos y los motivos de evaluación o descarte sin guardar imágenes. Un contador visible de ángulos aprendidos debe seguir disponible después de desaparecer el aviso «Aprendiendo…».
+
+**Aceptación en iPhone.** Activar Observación sin escribir, girar el estuche cerrado, cubrir la tapa con la mano y después abrirlo a la vista. Esperar silencio al girar y al tapar, y un solo aviso al abrir. Repetir con «Avisame cuando se abra» y enviar «¿Y ahora?» durante el giro. Verificar que el seguimiento sigue actualizándose y que la pregunta no reemplaza el objetivo. Desactivar Observación y comprobar que deja de recibir avisos y permite seguir usando el chat.
+
 ## 13. Estructura sugerida del repositorio
 
 ```text
