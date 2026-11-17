@@ -138,3 +138,5 @@
 - Vista normal de cámara en iOS ampliada de 108 × 192 a 180 × 320 puntos. Compilación firmada e instalación en iPhone verificadas.
 
 - Vista de cámara iOS adaptable al espacio disponible, con encuadre 9:16 y guía de marcado proporcional. El chat conserva una zona desplazable al haber mensajes. Compilación e instalación en iPhone verificadas.
+
+- La comparación de referencia ahora promedia muestras, busca en más posiciones y cubre escalas de 50 a 200  on un umbral de contraste menor. Pasó go test ./... y el health del backend actualizado en Rectosaurio. Pendiente comprobar la referencia real del mate.

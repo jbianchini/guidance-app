@@ -24,20 +24,20 @@ func ReferenceVisible(reference, frame []byte) bool {
 	const grid = 10
 	template := samplePatch(ref, ref.Bounds(), grid)
 	mean, energy := patchStats(template)
-	if energy < 100*grid*grid {
+	if energy < 36*grid*grid {
 		return false
 	}
 
 	bounds := scene.Bounds()
 	base := min(bounds.Dx(), bounds.Dy()) / 3
-	for _, percent := range []int{65, 80, 100, 120, 145} {
+	for _, percent := range []int{100, 90, 110, 80, 125, 70, 145, 60, 170, 50, 200} {
 		size := base * percent / 100
-		step := max(1, size/12)
+		step := max(1, size/20)
 		for y := bounds.Min.Y; y+size <= bounds.Max.Y; y += step {
 			for x := bounds.Min.X; x+size <= bounds.Max.X; x += step {
 				values := samplePatch(scene, image.Rect(x, y, x+size, y+size), grid)
 				otherMean, otherEnergy := patchStats(values)
-				if otherEnergy < 100*grid*grid {
+				if otherEnergy < 36*grid*grid {
 					continue
 				}
 				var covariance float64
@@ -68,9 +68,15 @@ func samplePatch(img image.Image, rect image.Rectangle, grid int) []float64 {
 	values := make([]float64, 0, grid*grid)
 	for y := 0; y < grid; y++ {
 		for x := 0; x < grid; x++ {
-			px := rect.Min.X + (2*x+1)*rect.Dx()/(2*grid)
-			py := rect.Min.Y + (2*y+1)*rect.Dy()/(2*grid)
-			values = append(values, float64(color.GrayModel.Convert(img.At(px, py)).(color.Gray).Y))
+			var sum float64
+			for _, offsetY := range []int{1, 3} {
+				for _, offsetX := range []int{1, 3} {
+					px := rect.Min.X + (4*x+offsetX)*rect.Dx()/(4*grid)
+					py := rect.Min.Y + (4*y+offsetY)*rect.Dy()/(4*grid)
+					sum += float64(color.GrayModel.Convert(img.At(px, py)).(color.Gray).Y)
+				}
+			}
+			values = append(values, sum/4)
 		}
 	}
 	return values
