@@ -30,6 +30,7 @@ La referencia funcional es [GuideLocal para iPhone](SPEC-ios.md). El avance veri
 
 - Integrar eventos, pausa y reanudación y límites de captura. Conservar la prioridad de la consulta manual.
 - Separar en las métricas los cuadros enviados, los cambios detectados, las consultas al modelo y los avisos publicados. Medir movimiento persistente, gesto breve y escena sin cambios.
+- Identificar qué elementos deben verse para evaluar el paso actual. Comprobar visibilidad con Perception cuando sea fiable, esperar si falta evidencia y volver a evaluar al recuperar el encuadre. Probar que sacar el mate de cuadro y mover la pava no dispare inferencia de progreso.
 - Ajustar Perception y la ventana de cuadros si la prueba muestra que se pierden acciones. Validar que una corrección se publique una sola vez cuando agrega información.
 
 **Salida:** pruebas reproducibles de detección, latencia y ausencia de avisos repetidos durante una tarea real.

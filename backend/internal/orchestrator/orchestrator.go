@@ -223,11 +223,16 @@ func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegDa
 	return o.ingestFrame(ctx, sessionID, jpegData, capturedAt, false)
 }
 
-func (o *Orchestrator) IngestAssistedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
-	return o.ingestFrame(ctx, sessionID, jpegData, capturedAt, true)
+func (o *Orchestrator) IngestAssistedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, earlier ...[]byte) (store.MemoryFrame, session.FrameBufferStats, error) {
+	for _, data := range earlier {
+		if err := o.frames.ValidateJPEG(data); err != nil {
+			return store.MemoryFrame{}, o.frames.Stats(sessionID), err
+		}
+	}
+	return o.ingestFrame(ctx, sessionID, jpegData, capturedAt, true, earlier...)
 }
 
-func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, assisted bool) (store.MemoryFrame, session.FrameBufferStats, error) {
+func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, assisted bool, earlier ...[]byte) (store.MemoryFrame, session.FrameBufferStats, error) {
 	sess, err := o.store.GetSession(sessionID)
 	if err != nil {
 		return store.MemoryFrame{}, session.FrameBufferStats{}, err
@@ -350,13 +355,16 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 
 	if assisted && sess.Mode == session.ModeAssisted && analysis.SceneChanged &&
 		!analysis.IsInitialFrame && analysis.QualityOK && len(previous.Data) != 0 {
-		o.guideProactively(ctx, sessionID, steps, previous, frame)
+		if len(earlier) == 0 {
+			earlier = [][]byte{previous.Data}
+		}
+		o.guideProactively(ctx, sessionID, steps, earlier, frame)
 	}
 	return frame, o.frames.Stats(sessionID), nil
 }
 
 // guideProactively evaluates a changed scene against the current task.
-func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, steps []session.TaskStep, before, after store.MemoryFrame) {
+func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, steps []session.TaskStep, earlier [][]byte, after store.MemoryFrame) {
 	if o.ollama.IsMock() || ctx.Err() != nil {
 		return
 	}
@@ -394,16 +402,16 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 	}
 	defer o.policy.ReleaseVLM(sessionID)
 
-	const instruction = "Compará la imagen anterior con la actual y evaluá la última indicación del asistente en el contexto del objetivo. Respondé SIN_AVISO si el usuario aún no empezó a hacer lo que le pediste, si está progresando sin dificultad o si solo cambió la iluminación, el fondo o la posición de la cámara sin relación con la tarea. Emití una frase breve solo si ves un intento concreto y podés ofrecer una corrección distinta, o si hay evidencia nueva de que terminó la acción. Si no podés señalar qué movimiento relevante ocurrió entre las imágenes, respondé SIN_AVISO. No repitas ni reformules la indicación pendiente."
+	const instruction = "Las capturas están en orden temporal. Primero comprobá si los elementos necesarios para evaluar el objetivo y el paso actual se ven con claridad en las últimas capturas. Si el objeto está fuera de cuadro, tapado o no se distingue, respondé SIN_AVISO. Si se ve pero el usuario todavía no hizo el movimiento, también respondé SIN_AVISO. Solo si observás evidencia nueva de progreso verificable o un error concreto que podés corregir, devolvé dos líneas: EVIDENCIA: el cambio directamente visible en la secuencia; AVISO: una frase corta para el usuario. Para confirmar una acción observá el resultado o el movimiento completo: sostener o inclinar una pava no demuestra que entró agua al mate. No inventes estados, no repitas avisos y no describas tu razonamiento."
 	started := time.Now()
 	result, err := o.ollama.Analyze(ctx, ollama.VisualQuery{
-		SessionGoal:       goal,
-		CurrentSteps:      activeStep,
-		HistoryTurns:      history,
-		PreviousImageJPEG: before.Data,
-		ImageJPEG:         after.Data,
-		Reason:            string(policy.TriggerProactive),
-		Question:          instruction,
+		SessionGoal:  goal,
+		CurrentSteps: activeStep,
+		HistoryTurns: history,
+		EarlierJPEGs: earlier,
+		ImageJPEG:    after.Data,
+		Reason:       string(policy.TriggerProactive),
+		Question:     instruction,
 	})
 	run := session.ModelRun{
 		SessionID: sessionID, Model: o.ollama.Model(), Reason: string(policy.TriggerProactive),
@@ -419,8 +427,8 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 		return
 	}
 
-	answer := strings.TrimSpace(result.Answer)
-	if answer == "" || result.VisualUncertain || strings.Contains(strings.ToUpper(answer), "SIN_AVISO") {
+	answer := proactiveNotice(result.Answer)
+	if answer == "" || result.VisualUncertain {
 		return
 	}
 	for _, msg := range messages {
@@ -436,6 +444,25 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 	if err == nil {
 		o.broadcast(sessionID, "assistant_final", map[string]interface{}{"message": message})
 	}
+}
+
+func proactiveNotice(raw string) string {
+	if strings.Contains(strings.ToUpper(raw), "SIN_AVISO") {
+		return ""
+	}
+	lines := strings.Split(strings.TrimSpace(raw), "\n")
+	if len(lines) != 2 {
+		return ""
+	}
+	evidence, ok := strings.CutPrefix(lines[0], "EVIDENCIA:")
+	if !ok || strings.TrimSpace(evidence) == "" {
+		return ""
+	}
+	notice, ok := strings.CutPrefix(strings.TrimSpace(lines[1]), "AVISO:")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(notice)
 }
 
 func (o *Orchestrator) AddStep(sessionID, title string, source session.StepSource) (session.TaskStep, error) {

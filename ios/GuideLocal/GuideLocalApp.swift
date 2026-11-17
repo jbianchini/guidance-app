@@ -28,6 +28,13 @@ final class GuideModel: ObservableObject {
     @Published var busy = false
     @Published var listening = false
 
+    @Published var voiceID = UserDefaults.standard.string(forKey: "GuideLocal.voice") ?? "" {
+        didSet { UserDefaults.standard.set(voiceID, forKey: "GuideLocal.voice") }
+    }
+    let spanishVoices = AVSpeechSynthesisVoice.speechVoices()
+        .filter { $0.language.lowercased().hasPrefix("es-") }
+        .sorted { ($0.language, $0.name, $0.identifier) < ($1.language, $1.name, $1.identifier) }
+
     let camera = Camera()
     private let voice = AVSpeechSynthesizer()
     private var audio: AVAudioEngine?
@@ -45,6 +52,17 @@ final class GuideModel: ObservableObject {
         struct Info: Decodable { let id: String }
         let session: Info
         let messages: [ChatMessage]?
+    }
+
+    private struct TimedFrame {
+        let jpeg: Data
+        let date: Date
+    }
+
+    private struct FrameWindow: Encodable {
+        let image_base64: String
+        let capture_timestamp: String
+        let earlier_frames: [String]
     }
 
     private struct AcceptedFrame: Decodable {
@@ -73,15 +91,33 @@ final class GuideModel: ObservableObject {
                 let id = try await session(using: link, device: device)
                 let mode = try JSONEncoder().encode(["mode": "assisted"])
                 let _: Snapshot = try await link.request("api/sessions/\(id)", method: "PATCH", body: mode, token: device.token)
+                var recent: [TimedFrame] = []
+                let capture = Task {
+                    while !Task.isCancelled && generation == mediaGeneration {
+                        let start = ContinuousClock.now
+                        if let jpeg = try? await camera.capture(), !Task.isCancelled, generation == mediaGeneration {
+                            recent.append(TimedFrame(jpeg: jpeg, date: Date()))
+                            if recent.count > 12 { recent.removeFirst() }
+                        }
+                        try await Task.sleep(until: start.advanced(by: .milliseconds(500)), clock: .continuous)
+                    }
+                }
+                defer { capture.cancel() }
+                var lastSent: Date?
                 while !Task.isCancelled && generation == mediaGeneration {
                     let started = ContinuousClock.now
-                    let data = try await camera.capture()
-                    try Task.checkCancellation()
-                    guard generation == mediaGeneration else { break }
-                    let body = try JSONEncoder().encode([
-                        "image_base64": try resizedJPEG(data).base64EncodedString(),
-                        "capture_timestamp": ISO8601DateFormatter().string(from: Date())
-                    ])
+                    guard recent.count >= 4, let newest = recent.last, newest.date != lastSent else {
+                        try await Task.sleep(for: .milliseconds(250))
+                        continue
+                    }
+                    let window = Array(recent.suffix(8))
+                    let samples = (0..<3).map { window[$0 * (window.count - 1) / 3] }
+                    let body = try JSONEncoder().encode(FrameWindow(
+                        image_base64: newest.jpeg.base64EncodedString(),
+                        capture_timestamp: ISO8601DateFormatter().string(from: newest.date),
+                        earlier_frames: samples.map { $0.jpeg.base64EncodedString() }
+                    ))
+                    lastSent = newest.date
                     let _: AcceptedFrame = try await link.request("api/sessions/\(id)/frames", method: "POST",
                                                                   body: body, token: device.token, assisted: true)
                     let snapshot: Snapshot = try await link.request("api/sessions/\(id)", token: device.token)
@@ -329,13 +365,25 @@ final class GuideModel: ObservableObject {
         if muted { voice.stopSpeaking(at: .immediate) }
     }
 
-    private func speak(_ text: String) {
-        guard !muted else { return }
+    func previewVoice() {
+        speak("Estoy cebando un mate.", preview: true)
+    }
+
+    private func speak(_ text: String, preview: Bool = false) {
+        guard preview || !muted else { return }
+        let chosen = spanishVoices.first { $0.identifier == voiceID }
+            ?? spanishVoices.filter { $0.language == "es-AR" }.max { $0.quality.rawValue < $1.quality.rawValue }
+            ?? spanishVoices.filter { $0.language != "es-ES" }.max { $0.quality.rawValue < $1.quality.rawValue }
+            ?? spanishVoices.max { $0.quality.rawValue < $1.quality.rawValue }
+        guard let chosen else {
+            error = "No hay una voz en español disponible en este iPhone."
+            return
+        }
         voice.stopSpeaking(at: .immediate)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "es-AR") ?? AVSpeechSynthesisVoice(language: "es-ES")
+        utterance.voice = chosen
         utterance.rate = 0.58
         voice.speak(utterance)
     }
@@ -367,6 +415,7 @@ final class GuideModel: ObservableObject {
 @MainActor
 struct GuideView: View {
     @StateObject private var model = GuideModel()
+    @State private var voiceSettings = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -431,9 +480,33 @@ struct GuideView: View {
                            systemImage: model.muted ? "speaker.slash" : "speaker.wave.2") {
                         model.toggleMute()
                     }.labelStyle(.iconOnly)
+                    Button("Elegir voz", systemImage: "waveform") { voiceSettings = true }
+                        .labelStyle(.iconOnly)
+                        .disabled(model.listening)
                     Button("Desvincular", systemImage: "link.badge.minus") { model.disconnect() }
                         .labelStyle(.iconOnly)
                         .disabled(model.busy)
+                }
+            }
+            .sheet(isPresented: $voiceSettings) {
+                NavigationStack {
+                    Form {
+                        Picker("Voz", selection: $model.voiceID) {
+                            Text("Automática en español").tag("")
+                            ForEach(model.spanishVoices, id: \.identifier) { voice in
+                                Text("\(voice.name) · \(voice.language)").tag(voice.identifier)
+                            }
+                        }
+                        Button("Probar voz") { model.previewVoice() }
+                            .disabled(model.spanishVoices.isEmpty)
+                        if model.spanishVoices.isEmpty {
+                            Text("No se encontró ninguna voz en español.")
+                        }
+                    }
+                    .navigationTitle("Voz de GuideLocal")
+                    .toolbar {
+                        Button("Listo") { voiceSettings = false }
+                    }
                 }
             }
             .onChange(of: phase) { _, value in

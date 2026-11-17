@@ -28,6 +28,7 @@ type VisualQuery struct {
 	Question          string
 	ImageJPEG         []byte
 	PreviousImageJPEG []byte
+	EarlierJPEGs      [][]byte
 	Reason            string
 }
 
@@ -235,6 +236,9 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 		Content: BuildUserPrompt(q),
 	}
 	if len(q.ImageJPEG) > 0 {
+		for _, image := range q.EarlierJPEGs {
+			userMsg.Images = append(userMsg.Images, base64.StdEncoding.EncodeToString(image))
+		}
 		if len(q.PreviousImageJPEG) > 0 {
 			userMsg.Images = append(userMsg.Images, base64.StdEncoding.EncodeToString(q.PreviousImageJPEG))
 		}

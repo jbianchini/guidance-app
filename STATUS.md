@@ -119,3 +119,6 @@
 - 17 de noviembre: el cliente iOS compila para dispositivo y simulador. Se agregó chat de texto con cámara apagada por defecto y silencio persistente. El backend acepta `text_only` sin reutilizar capturas. La actualización del backend de Rectosaurio espera que vuelva SSH.
 
 - El control de cámara de iOS ahora inicia observación continua (hasta un cuadro por segundo) y muestra avisos automáticos en el chat. Pendiente prueba física con Rectosaurio.
+
+- Observación secuencial: el iPhone toma muestras cada 500 ms en RAM en paralelo al envío y entrega cuatro cuadros en orden. Un aviso automático requiere el formato de evidencia y aviso. La visibilidad todavía se decide dentro de la consulta al VLM. Falta validar la tarea del mate con cámara real. Rectosaurio actualizado y verificado con Ollama disponible.
+- Voz iOS: selector de voces del sistema en español, preferencia persistente y prueba de pronunciación.

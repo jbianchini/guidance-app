@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -169,6 +170,7 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 	var capturedAt time.Time
 
 	contentType := r.Header.Get("Content-Type")
+	var sequence [][]byte
 	switch {
 	case strings.HasPrefix(contentType, "multipart/form-data"):
 		if err := r.ParseMultipartForm(maxBytes); err != nil {
@@ -206,13 +208,27 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 
 	default:
 		var body struct {
-			ImageBase64      string `json:"image_base64"`
-			CaptureTimestamp string `json:"capture_timestamp"`
+			ImageBase64      string   `json:"image_base64"`
+			CaptureTimestamp string   `json:"capture_timestamp"`
+			EarlierFrames    []string `json:"earlier_frames"`
 		}
 		if err := decodeJSON(r, &body); err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if len(body.EarlierFrames) > 3 || (len(body.EarlierFrames) > 0 && r.URL.Query().Get("assisted") != "true") {
+			writeError(w, http.StatusBadRequest, "expected at most three earlier frames in assisted mode")
+			return
+		}
+		for _, encoded := range body.EarlierFrames {
+			frame, err := base64.StdEncoding.DecodeString(encoded)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid earlier frame")
+				return
+			}
+			sequence = append(sequence, frame)
+		}
+
 		rawB64 := stripDataURLPrefix(body.ImageBase64)
 		decoded, err := base64.StdEncoding.DecodeString(rawB64)
 		if err != nil {
@@ -227,7 +243,9 @@ func (s *Server) handlePostFrame(w http.ResponseWriter, r *http.Request) {
 
 	ingest := s.orch.IngestFrame
 	if r.URL.Query().Get("assisted") == "true" {
-		ingest = s.orch.IngestAssistedFrame
+		ingest = func(ctx context.Context, id string, jpeg []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
+			return s.orch.IngestAssistedFrame(ctx, id, jpeg, capturedAt, sequence...)
+		}
 	}
 	frame, stats, err := ingest(r.Context(), id, jpegBytes, capturedAt)
 	if err != nil {
