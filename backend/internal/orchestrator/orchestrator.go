@@ -242,7 +242,7 @@ type sessionReference struct {
 	lastUsed time.Time
 }
 
-func (o *Orchestrator) referenceVisibility(sessionID string, reference, frame []byte) (bool, int) {
+func (o *Orchestrator) referenceVisibility(sessionID string, reference, frame []byte) (bool, int, bool) {
 	o.referenceMu.Lock()
 	defer o.referenceMu.Unlock()
 	now := time.Now()
@@ -268,15 +268,16 @@ func (o *Orchestrator) referenceVisibility(sessionID string, reference, frame []
 		o.references[sessionID] = state
 	}
 	state.lastUsed = now
-	return state.tracker.Observe(reference, frame, now)
+	visible, count := state.tracker.Observe(reference, frame, now)
+	return visible, count, state.tracker.AddedView()
 }
 
 // IngestReferencedFrame only enables automatic reasoning when the marked object is visible.
-func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte) (store.MemoryFrame, session.FrameBufferStats, bool, error) {
+func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, reference []byte, earlier [][]byte) (store.MemoryFrame, session.FrameBufferStats, bool, bool, error) {
 	if err := o.frames.ValidateJPEG(jpegData); err != nil {
-		return store.MemoryFrame{}, o.frames.Stats(sessionID), false, err
+		return store.MemoryFrame{}, o.frames.Stats(sessionID), false, false, err
 	}
-	visible, learned := o.referenceVisibility(sessionID, reference, jpegData)
+	visible, learned, added := o.referenceVisibility(sessionID, reference, jpegData)
 	var frame store.MemoryFrame
 	var stats session.FrameBufferStats
 	var err error
@@ -286,9 +287,9 @@ func (o *Orchestrator) IngestReferencedFrame(ctx context.Context, sessionID stri
 		frame, stats, err = o.IngestFrame(ctx, sessionID, jpegData, capturedAt)
 	}
 	if err == nil {
-		slog.Info("reference_checked", "session_id", sessionID, "frame_id", frame.FrameID, "visible", visible, "learned_views", learned)
+		slog.Info("reference_checked", "session_id", sessionID, "frame_id", frame.FrameID, "visible", visible, "learned_views", learned, "learned_new_view", added)
 	}
-	return frame, stats, visible, err
+	return frame, stats, visible, added, err
 }
 
 func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time, assisted bool, earlier ...[]byte) (store.MemoryFrame, session.FrameBufferStats, error) {

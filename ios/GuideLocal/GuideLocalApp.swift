@@ -44,6 +44,7 @@ final class GuideModel: ObservableObject {
     @Published var markingReference = false
     @Published private(set) var hasReference = false
     @Published private(set) var referenceVisible: Bool?
+    @Published private(set) var lastLearnedView: Date?
     private var objectReference: Data?
     @Published private(set) var muted = UserDefaults.standard.bool(forKey: "GuideLocal.muted")
     @Published var scanning = false
@@ -94,6 +95,7 @@ final class GuideModel: ObservableObject {
     private struct AcceptedFrame: Decodable {
         let frame_id: String
         let reference_visible: Bool?
+        let learned_new_view: Bool?
     }
 
     private func session(using link: PinnedConnection, device: Device) async throws -> String {
@@ -151,6 +153,7 @@ final class GuideModel: ObservableObject {
                                                                   body: body, token: device.token, assisted: true)
                     if !Task.isCancelled, generation == mediaGeneration, reference == objectReference {
                         referenceVisible = accepted.reference_visible
+                        if accepted.learned_new_view == true { lastLearnedView = Date() }
                     }
                     let snapshot: Snapshot = try await link.request("api/sessions/\(id)", token: device.token)
                     guard !Task.isCancelled, generation == mediaGeneration else { break }
@@ -166,6 +169,7 @@ final class GuideModel: ObservableObject {
                     camera.stop()
                     cameraOn = false
                     referenceVisible = nil
+                    lastLearnedView = nil
                 }
             }
         }
@@ -219,6 +223,7 @@ final class GuideModel: ObservableObject {
             camera.stop()
             cameraOn = false
             referenceVisible = nil
+            lastLearnedView = nil
             markingReference = false
             return
         }
@@ -257,6 +262,7 @@ final class GuideModel: ObservableObject {
                 throw CameraError.unavailable
             }
             referenceVisible = nil
+            lastLearnedView = nil
             objectReference = jpeg
             hasReference = true
             markingReference = false
@@ -268,6 +274,7 @@ final class GuideModel: ObservableObject {
 
     func clearReference() {
         referenceVisible = nil
+        lastLearnedView = nil
         objectReference = nil
         hasReference = false
         markingReference = false
@@ -470,6 +477,7 @@ final class GuideModel: ObservableObject {
         camera.stop()
         cameraOn = false
         referenceVisible = nil
+        lastLearnedView = nil
         markingReference = false
         scanning = false
         stopDictation()
@@ -524,6 +532,16 @@ struct GuideView: View {
                               systemImage: "circle.fill")
                             .foregroundStyle(visible == true ? Color.green : visible == false ? Color.yellow : Color.secondary)
                             .font(.footnote)
+                        if visible == true, let learnedAt = model.lastLearnedView {
+                            TimelineView(.explicit([learnedAt, learnedAt.addingTimeInterval(2)])) { timeline in
+                                if timeline.date < learnedAt.addingTimeInterval(2) {
+                                    Label("Aprendiendo…", systemImage: "circle.fill")
+                                        .foregroundStyle(.blue)
+                                        .font(.footnote)
+                                }
+                            }
+                            .id(learnedAt)
+                        }
                     }
                     if model.markingReference {
                         Text("Acercá el objeto hasta que llene el recuadro.")

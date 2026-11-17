@@ -14,10 +14,12 @@ type ReferenceTracker struct {
 	last       []float64
 	position   image.Rectangle
 	seenAt     time.Time
+	addedView  bool
 	continuous int
 }
 
 func (t *ReferenceTracker) Observe(reference, jpeg []byte, now time.Time) (visible bool, learned int) {
+	t.addedView = false
 	seed := sha256.Sum256(reference)
 	if seed != t.seed {
 		*t = ReferenceTracker{seed: seed}
@@ -42,6 +44,7 @@ func (t *ReferenceTracker) Observe(reference, jpeg []byte, now time.Time) (visib
 					t.views = t.views[1:]
 				}
 				t.views = append(t.views, patch)
+				t.addedView = true
 				t.continuous = 0
 			}
 			return true, len(t.views)
@@ -84,4 +87,9 @@ func (t *ReferenceTracker) isNewView(patch []float64) bool {
 		}
 	}
 	return true
+}
+
+// AddedView reports whether the latest observation saved a new view.
+func (t *ReferenceTracker) AddedView() bool {
+	return t.addedView
 }

@@ -146,3 +146,5 @@
 - La observación con referencia busca coincidencias cercanas entre cuadros consecutivos. Tras tres coincidencias seguidas puede guardar una vista suficientemente distinta, con hasta tres vistas adicionales por sesión y la referencia original. Al perder el seguimiento busca recuperar el objeto desde cualquiera de esas vistas.
 - La galería guarda muestras de luminancia en RAM. Se reinicia al cambiar la referencia y se descarta tras cinco minutos sin uso al procesar la siguiente referencia. El evento `reference_checked` registra `learned_views`.
 - Pasó `go test ./...`, incluida la prueba de aprendizaje, desaparición y recuperación con una transición sintética. El backend compilado se desplegó en Rectosaurio y pasó el chequeo de salud. Pendiente validar un giro real con la caja de auriculares y revisar `learned_views`.
+
+- El backend emite `learned_new_view` al incorporar un ángulo, incluso cuando reemplaza uno de los tres guardados. iOS muestra «Aprendiendo…» en azul durante dos segundos. Pasó go test ./..., instalación en iPhone y health de Rectosaurio. Pendiente ver el indicador durante un giro real.
