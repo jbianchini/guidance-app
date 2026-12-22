@@ -1,3 +1,5 @@
+> Documento histórico. Para el estado actual y las instrucciones vigentes, consultar [README](../README.md), [SPEC](../SPEC.md) y [STATUS](../STATUS.md).
+
 # Prompt inicial para Agente
 
 Vas a iniciar un proyecto completamente nuevo, llamado de forma provisoria **GuideLocal**.

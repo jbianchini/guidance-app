@@ -17,3 +17,25 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Local configuration and runtime artifacts
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+backend/server
+backend/server.exe
+backend/server.exe.*
+
+# Xcode project is generated with XcodeGen; signing is local
+ios/GuideLocal.xcodeproj/
+ios/DerivedData/
+**/xcuserdata/
+*.xcuserstate

@@ -1,3 +1,5 @@
+> Documento histórico. Para el estado actual y las instrucciones vigentes, consultar [README](../README.md), [SPEC](../SPEC.md) y [STATUS](../STATUS.md).
+
 # Plan de implementación de GuideLocal para iPhone
 
 La referencia funcional es [GuideLocal para iPhone](SPEC-ios.md). El avance verificado y el próximo paso están en [Estado de la implementación](estado-ios.md).
@@ -5,7 +7,7 @@ La referencia funcional es [GuideLocal para iPhone](SPEC-ios.md). El avance veri
 ## 1. Contrato y entorno
 
 - Inventariar la API de sesiones, preguntas, capturas y eventos. Registrar los contratos que puede reutilizar iOS y cubrirlos con fixtures.
-- Confirmar Xcode, versión de iOS del equipo de prueba, firma e instalación física. Medir el flujo actual hacia Rectosaurio para tener una referencia.
+- Confirmar Xcode, versión de iOS del equipo de prueba, firma e instalación física. Medir el flujo actual hacia el servidor de pruebas para tener una referencia.
 - Mantener el despliegue actual disponible durante el desarrollo.
 
 **Salida:** conexión al backend de prueba desde el iPhone y una compilación instalada en el dispositivo.
@@ -37,8 +39,8 @@ La referencia funcional es [GuideLocal para iPhone](SPEC-ios.md). El avance veri
 
 ## 5. Despliegue y prueba de recuperación
 
-- Compilar el backend para Windows y desplegarlo en Rectosaurio por SSH. Mantener la versión anterior disponible para volver atrás.
+- Compilar el backend para Windows y desplegarlo en el servidor de pruebas por SSH. Mantener la versión anterior disponible para volver atrás.
 - Verificar el inicio de sesión de Windows, los servicios locales, el acceso HTTPS y la recuperación después de suspensión. Firmar e instalar la build de iOS.
 - Registrar pasos de instalación y resultados de las pruebas del iPhone. Revisar latencia, errores y permisos antes de ampliar el alcance.
 
-**Salida:** build instalada, backend operativo en Rectosaurio y resultados de aceptación documentados.
+**Salida:** build instalada, backend operativo en el servidor de pruebas y resultados de aceptación documentados.

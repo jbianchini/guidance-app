@@ -1,52 +1,22 @@
-# Guía de Instalación y Arranque en Windows (Hito 0 y Hito 1)
+# Arranque en Windows
 
-Esta guía describe cómo iniciar **GuideLocal** de forma nativa en Windows (hardware objetivo: **AMD Ryzen 7 + NVIDIA RTX 2060 12 GB VRAM + 32 GB RAM**), **sin requerir Docker ni WSL2**.
+Ver los requisitos actuales en el [README](../README.md): Go según `backend/go.mod`, Python, Node.js y Ollama con un modelo de visión descargado. SQLite no requiere un compilador C. Una GPU compatible mejora la inferencia; no se requiere Docker ni WSL.
 
-## 1. Requisitos previos en Windows
-1. **Drivers NVIDIA:** Instalá el driver Game Ready o Studio actualizado para la RTX 2060 12 GB y verificá en PowerShell:
-   ```powershell
-   nvidia-smi
-   ```
-2. **Go (>= 1.24):** https://go.dev/dl/ (no requiere MinGW ni CGO porque SQLite usa `modernc.org/sqlite`).
-3. **Node.js (>= 20 LTS):** https://nodejs.org/
-4. **Python (>= 3.9):** https://www.python.org/downloads/windows/ (en Hito 0/1 el worker usa únicamente la biblioteca estándar).
-5. **Ollama para Windows:** https://ollama.com/download/windows
+Desde PowerShell en la raíz del clon:
 
-## 2. Paso a paso en PowerShell
-
-### Paso 1: Inspeccionar el entorno con el Doctor
-Desde la raíz del repositorio en PowerShell:
 ```powershell
-.\scripts\doctor.ps1
-```
-El doctor verifica `nvidia-smi` (modelo de GPU, VRAM total/libre y driver), `go`, `node`, `python`, `ollama`, el estado de SQLite y si el modelo `qwen3-vl:4b` está descargado.
-
-### Paso 2: Descargar el modelo VLM local en Ollama
-Si `qwen3-vl:4b` no figura en `ollama list`, descargalo ejecutando:
-```powershell
-.\scripts\pull-model.ps1
-# Equivalente manual:
+Copy-Item .env.example .env
+npm --prefix frontend ci
 ollama pull qwen3-vl:4b
-```
-*(Opcional: si ya tenés otro modelo visual en Ollama como `qwen2.5vl:3b` o `qwen2.5vl:7b`, podés definir `$env:OLLAMA_MODEL="qwen2.5vl:3b"` sin descargar nada adicional).*
-
-### Paso 3: Ejecutar tests y Smoke Test sin modelos (Mock)
-Para verificar que todo el código compila y pasa las pruebas sin depender de la GPU:
-```powershell
+.\scripts\doctor.ps1
 .\scripts\smoke-test.ps1
-```
-
-### Paso 4: Iniciar el sistema completo
-Para levantar el Worker Python (`127.0.0.1:8001`) y el Backend Go (`127.0.0.1:8080`, que también sirve la interfaz web lista para usar):
-```powershell
 .\scripts\dev.ps1
 ```
-Luego abrí en tu navegador:
-- **UI servida directamente por el Backend Go:** `http://127.0.0.1:8080`
-- **Opcional (modo desarrollo Vite con HMR):** en otra terminal ejecutá:
-  ```powershell
-  cd frontend
-  npm install
-  npm run dev
-  ```
-  y abrí `http://127.0.0.1:5173`.
+
+Omitir la copia si ya existe una configuración propia. Con Ollama ejecutándose, abrir <http://127.0.0.1:8080>. Verificar <http://127.0.0.1:8080/api/health> para diagnosticar el modelo y Perception. El script de desarrollo necesita los puertos 8080 y 8001 libres: cerrar la instancia anterior antes de reiniciarlo.
+
+Para usar otro modelo visual, descargarlo con Ollama y editar `OLLAMA_MODEL` en `.env`; reiniciar el backend. El modelo debe admitir imágenes y caber en la memoria disponible.
+
+El acceso desde iPhone usa el gateway HTTPS optativo: [configuración móvil](../ios/README.md). No cambiar el listener de la API local a todas las interfaces para habilitar el teléfono.
+
+Los scripts incluidos son de desarrollo; no crean servicios ni tareas programadas. El inicio automático y la administración remota dependen del despliegue de cada usuario.

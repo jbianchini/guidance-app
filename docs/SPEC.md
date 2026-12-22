@@ -1,6 +1,6 @@
 # GuideLocal — Especificación de producto y técnica (v0.1)
 
-> Propuesta inicial archivada. La [especificación vigente](../SPEC.md) describe la app para iPhone y el despliegue en Rectosaurio.
+> Propuesta inicial archivada. La [especificación vigente](../SPEC.md) describe la app para iPhone y el despliegue en el servidor de pruebas.
 
 **Estado:** propuesta inicial para implementación con Agente.  
 **Fecha:** 2026-11-04  

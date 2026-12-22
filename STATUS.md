@@ -8,7 +8,13 @@
 
 ## Punto de retoma actual
 
-**17 de noviembre de 2026.** El cliente principal es el iPhone y Rectosaurio sirve GuideLocal con Gemma 4 12B. El siguiente incremento es [Observación continua en iPhone](SPEC.md#5-observación-continua-en-iphone). El [estado y plan de retoma](#estado-y-plan-de-retoma-de-observación-2026-11-17) detalla qué está desplegado, qué se probó y qué falta. La [aceptación](SPEC.md#7-aceptación-para-el-siguiente-incremento) se ejecuta con el iPhone y Rectosaurio.
+Preparación del repositorio público: README, AGENTS, configuración de ejemplo y guías actualizados. Se agregaron CONTRIBUTING y SECURITY; los documentos antiguos de iOS están señalados como históricos. Se generalizaron los nombres del servidor y las direcciones de red en la documentación actual. El historial Git conserva las referencias originales; no se reescribió.
+
+El árbol de trabajo contiene cambios previos de Observación descriptiva en Go y Swift que todavía no están en `main` de GitHub. No confundir los tests locales con un despliegue: falta revisar y publicar ese incremento, desplegarlo y ejecutar la aceptación con iPhone y modelo real. La base funcional publicada antes de esta preparación es `7df2934` (continuidad de captura durante chat). El último cambio de operación registrado en esta conversación dejó GuideLocal, Perception, Caddy y Ollama detenidos y su inicio automático deshabilitado; SSH quedó activo. No se consultó el estado actual de la PC durante esta preparación.
+
+Verificación de esta preparación: `go test ./...`, `go run ./cmd/smoke -mock=true`, cuatro tests de Python y cuatro de frontend pasaron. `git diff --check` y los enlaces relativos a archivos se verificaron. Una búsqueda por patrones sobre 204 blobs históricos de Git no encontró claves privadas, tokens GitHub, claves AWS ni los patrones de API buscados; tampoco archivos `.env`, bases `.db` o perfiles de firma versionados. Es una revisión acotada, no una garantía de ausencia de secretos. Se comprobó que `.env.example` sigue versionable y el proyecto Xcode generado, configuración privada y claves quedan ignorados.
+
+Decisión del titular: publicar el repositorio sin agregar un aviso de derechos reservados ni elegir una licencia en esta entrega. Esta entrega prepara la documentación y configuración para publicación; no incluye los cambios de código pendientes de Observación ni altera el comportamiento de la app. La aceptación funcional sigue en [SPEC.md](SPEC.md#7-aceptación-para-el-siguiente-incremento).
 
 Los registros de hitos y aceptación que siguen corresponden a la propuesta inicial y al desarrollo del cliente web.
 
@@ -101,16 +107,16 @@ Los registros de hitos y aceptación que siguen corresponden a la propuesta inic
 
 - Xcode 26.6 y XcodeGen 2.46.0 instalados. Proyecto generado. La compilación con el SDK de iOS espera la aceptación de la licencia de Xcode. Ver [estado y próximos pasos](docs/estado-ios.md).
 
-- 17 de noviembre: el cliente iOS compila para dispositivo y simulador. Se agregó chat de texto con cámara apagada por defecto y silencio persistente. El backend acepta `text_only` sin reutilizar capturas. La actualización del backend de Rectosaurio espera que vuelva SSH.
+- 17 de noviembre: el cliente iOS compila para dispositivo y simulador. Se agregó chat de texto con cámara apagada por defecto y silencio persistente. El backend acepta `text_only` sin reutilizar capturas. La actualización del backend del servidor de pruebas espera que vuelva SSH.
 
-- El control de cámara de iOS ahora inicia observación continua (hasta un cuadro por segundo) y muestra avisos automáticos en el chat. Pendiente prueba física con Rectosaurio.
+- El control de cámara de iOS ahora inicia observación continua (hasta un cuadro por segundo) y muestra avisos automáticos en el chat. Pendiente prueba física con el servidor de pruebas.
 
-- Observación secuencial: el iPhone toma muestras cada 500 ms en RAM en paralelo al envío y entrega cuatro cuadros en orden. Un aviso automático requiere el formato de evidencia y aviso. La visibilidad todavía se decide dentro de la consulta al VLM. Falta validar la tarea del mate con cámara real. Rectosaurio actualizado y verificado con Ollama disponible.
+- Observación secuencial: el iPhone toma muestras cada 500 ms en RAM en paralelo al envío y entrega cuatro cuadros en orden. Un aviso automático requiere el formato de evidencia y aviso. La visibilidad todavía se decide dentro de la consulta al VLM. Falta validar la tarea del mate con cámara real. El servidor de pruebas actualizado y verificado con Ollama disponible.
 - Voz iOS: selector de voces del sistema en español, preferencia persistente y prueba de pronunciación.
 
-- Filtro de visibilidad por referencia opcional en Perception del backend Go, con marcado desde el iPhone. Probado con cuadros sintéticos presentes, ausentes y parcialmente tapados. Backend verificado en Rectosaurio. Pendiente validación con el mate real y reconocimiento automático sin marcar.
+- Filtro de visibilidad por referencia opcional en Perception del backend Go, con marcado desde el iPhone. Probado con cuadros sintéticos presentes, ausentes y parcialmente tapados. Backend verificado en el servidor de pruebas. Pendiente validación con el mate real y reconocimiento automático sin marcar.
 
-- Secuencias de más de dos cuadros solicitan un contexto de 8192 tokens. Verificado en Rectosaurio con una consulta automática de cuatro imágenes, una respuesta correcta de la API y cero errores del modelo. La voz del iPhone tiene cuatro velocidades persistentes. Falta repetir la prueba con el mate.
+- Secuencias de más de dos cuadros solicitan un contexto de 8192 tokens. Verificado en el servidor de pruebas con una consulta automática de cuatro imágenes, una respuesta correcta de la API y cero errores del modelo. La voz del iPhone tiene cuatro velocidades persistentes. Falta repetir la prueba con el mate.
 
 - La vista previa y el recuadro de marcado se ampliaron al doble durante el encuadre. Se compiló e instaló en el iPhone.
 
@@ -118,39 +124,45 @@ Los registros de hitos y aceptación que siguen corresponden a la propuesta inic
 
 - El endpoint de cuadros devuelve `reference_visible` cuando recibe una referencia. El iPhone muestra verde al detectarla, amarillo al perderla y gris mientras espera la primera evaluación.
 - Los logs `reference_checked`, `proactive_frame_checked`, `proactive_skipped` y `proactive_evaluated` permiten correlacionar sesión, cuadro, condiciones de entrada, rechazos de política y avisos sin guardar imágenes.
-- Verificado con `go test ./...`, compilación e instalación firmada en iPhone y health del backend actualizado en Rectosaurio. Pendiente validar con una referencia real al sacarla y volverla a encuadrar.
+- Verificado con `go test ./...`, compilación e instalación firmada en iPhone y health del backend actualizado en el servidor de pruebas. Pendiente validar con una referencia real al sacarla y volverla a encuadrar.
 
 - Vista normal de cámara en iOS ampliada de 108 × 192 a 180 × 320 puntos. Compilación firmada e instalación en iPhone verificadas.
 
 - Vista de cámara iOS adaptable al espacio disponible, con encuadre 9:16 y guía de marcado proporcional. El chat conserva una zona desplazable al haber mensajes. Compilación e instalación en iPhone verificadas.
 
-- La comparación de referencia ahora promedia muestras, busca en más posiciones y cubre escalas de 50 a 200 % con un umbral de contraste menor. Pasó go test ./... y el health del backend actualizado en Rectosaurio. Pendiente comprobar la referencia real del mate.
+- La comparación de referencia ahora promedia muestras, busca en más posiciones y cubre escalas de 50 a 200 % con un umbral de contraste menor. Pasó go test ./... y el health del backend actualizado en el servidor de pruebas. Pendiente comprobar la referencia real del mate.
 
 ### Referencias de múltiples ángulos (2026-11-17)
 
 - La observación con referencia busca coincidencias cercanas entre cuadros consecutivos. Tras tres coincidencias seguidas puede guardar una vista suficientemente distinta, con hasta tres vistas adicionales por sesión y la referencia original. Al perder el seguimiento busca recuperar el objeto desde cualquiera de esas vistas.
 - La galería guarda muestras de luminancia en RAM. Se reinicia al cambiar la referencia y se descarta tras cinco minutos sin uso al procesar la siguiente referencia. El evento `reference_checked` registra `learned_views`.
-- Pasó `go test ./...`, incluida la prueba de aprendizaje, desaparición y recuperación con una transición sintética. El backend compilado se desplegó en Rectosaurio y pasó el chequeo de salud. Pendiente validar un giro real con la caja de auriculares y revisar `learned_views`.
+- Pasó `go test ./...`, incluida la prueba de aprendizaje, desaparición y recuperación con una transición sintética. El backend compilado se desplegó en el servidor de pruebas y pasó el chequeo de salud. Pendiente validar un giro real con la caja de auriculares y revisar `learned_views`.
 
-- El backend emite `learned_new_view` al incorporar un ángulo, incluso cuando reemplaza uno de los tres guardados. iOS muestra «Aprendiendo…» en azul durante dos segundos. Pasó go test ./..., instalación en iPhone y health de Rectosaurio. Pendiente ver el indicador durante un giro real.
+- El backend emite `learned_new_view` al incorporar un ángulo, incluso cuando reemplaza uno de los tres guardados. iOS muestra «Aprendiendo…» en azul durante dos segundos. Pasó go test ./..., instalación en iPhone y health del servidor de pruebas. Pendiente ver el indicador durante un giro real.
 
 
 ### Estado y plan de retoma de Observación (2026-11-17)
 
-- **Desplegado.** Rectosaurio usa `gemma4:12b` desde su configuración local. Después del reinicio, `/api/health` confirmó que Ollama estaba accesible y que Gemma era el modelo configurado e instalado. El iPhone ya tiene seguimiento por referencia, hasta tres vistas adicionales en RAM y el aviso breve «Aprendiendo…». El aprendizaje de vistas lo hace el rastreador por separado.
+- **Desplegado.** El servidor de pruebas usa `gemma4:12b` desde su configuración local. Después del reinicio, `/api/health` confirmó que Ollama estaba accesible y que Gemma era el modelo configurado e instalado. El iPhone ya tiene seguimiento por referencia, hasta tres vistas adicionales en RAM y el aviso breve «Aprendiendo…». El aprendizaje de vistas lo hace el rastreador por separado.
 - **Prueba directa, fuera de la app.** Con tres fotos, Gemma y los dos Qwen reconocieron abierto y cerrado, pero los tres adivinaron o confundieron el objeto cuando una mano tapó la tapa. Con Gemma, una respuesta estructurada de estado y evidencia distinguió abierta, cerrada e indeterminada en las tres fotos, en 2,0–2,4 s por consulta en esa tanda. En la foto tapada Gemma dijo que el estuche no se veía, aunque una parte asomaba. Falta integrar el contrato y validarlo con secuencias reales.
 - **Última prueba en vivo.** Dos consultas de chat tardaron 11–13 s y una evaluación automática se canceló a los 12 s. Cuando se consultó el estado, seguían llegando cuadros y no había inferencia activa. iOS pausa el seguimiento mientras espera el chat y la sesión quedó con «¿Y ahora?» como objetivo. La sesión no permitió verificar cuántos ángulos se incorporaron.
-- **Plan.** (1) Desacoplar el seguimiento y la recepción de cuadros de las consultas al modelo. (2) Habilitar Observación sin objetivo y conservar la instrucción explícita ante preguntas de seguimiento. (3) Validar el formato de estado y evidencia, silenciar estados indeterminados y evitar avisos repetidos. (4) Exponer el contador de vistas y registrar incorporaciones y descartes. (5) Ejecutar la aceptación del spec en el iPhone con Rectosaurio.
+- **Plan.** (1) Desacoplar el seguimiento y la recepción de cuadros de las consultas al modelo. (2) Habilitar Observación sin objetivo y conservar la instrucción explícita ante preguntas de seguimiento. (3) Validar el formato de estado y evidencia, silenciar estados indeterminados y evitar avisos repetidos. (4) Exponer el contador de vistas y registrar incorporaciones y descartes. (5) Ejecutar la aceptación del spec en el iPhone con el servidor de pruebas.
 
 ### Recepción de cuadros durante consultas (2026-11-17)
 
 - Implementado en el repositorio. El iPhone conserva la captura, el envío y el seguimiento durante el chat. Mientras espera, los cuadros no disparan inferencias automáticas nuevas. Si ya había una evaluación, el chat reintenta mientras se libera el único turno de inferencia de la sesión.
 - El backend responde a los cuadros sin esperar a Ollama. Una evaluación iniciada continúa con el límite de tiempo del cliente de Ollama. Apagar la cámara detiene el envío y la lectura de avisos en el iPhone, pero la evaluación ya iniciada puede terminar en el backend.
 - Pasó `cd backend && go test ./...`, incluida una prueba con Ollama simulado que bloquea la respuesta mientras se recibe otro cuadro. Pasó `xcodebuild -project ios/GuideLocal.xcodeproj -scheme GuideLocal -sdk iphonesimulator -configuration Debug -derivedDataPath /tmp/guidelocal-observation-build CODE_SIGNING_ALLOWED=NO -quiet build`.
-- Punto de retoma: instalar y desplegar ambos cambios, verificar la continuidad con el estuche y una pregunta en el iPhone con Rectosaurio, y continuar con observación sin objetivo y cancelación de avisos pendientes.
+- Punto de retoma: instalar y desplegar ambos cambios, verificar la continuidad con el estuche y una pregunta en el iPhone con el servidor de pruebas, y continuar con observación sin objetivo y cancelación de avisos pendientes.
 
-### Despliegue en Rectosaurio e iPhone (2026-11-17)
+### Despliegue en el servidor de pruebas e iPhone (2026-11-17)
 
-- Pasó `cd backend && go test ./...`. Se compiló para Windows amd64 con `CGO_ENABLED=0`, se copió por SCP y se reinició la tarea GuideLocal. El binario anterior quedó en `backend/server.exe.backup-20261117-175326` en Rectosaurio. El chequeo `/api/health` devolvió `ok`, con SQLite y Perception disponibles y `gemma4:12b` configurado e instalado en Ollama.
+- Pasó `cd backend && go test ./...`. Se compiló para Windows amd64 con `CGO_ENABLED=0`, se copió por SCP y se reinició la tarea GuideLocal. El binario anterior quedó en `backend/server.exe.backup-20261117-175326` en el servidor de pruebas. El chequeo `/api/health` devolvió `ok`, con SQLite y Perception disponibles y `gemma4:12b` configurado e instalado en Ollama.
 - Pasó la compilación firmada para dispositivo con `xcodebuild` y `xcrun devicectl device install app` confirmó la instalación de `com.guidelocal.ios` en el iPhone de Juan.
 - Punto de retoma: probar con el estuche y una pregunta en el iPhone real. Confirmar que sigue llegando evidencia de seguimiento durante la respuesta y registrar cadencia y latencia. Continúan pendientes la observación sin objetivo y la cancelación de avisos pendientes.
+
+### Modo Observación descriptiva (2026-11-17)
+
+- SPEC.md define un interruptor de Observación separado del botón de cámara. El modo funciona con el chat vacío y usa una sesión propia, sin objetivos ni pasos del chat. El backend evalúa la primera escena clara y solo publica avisos con evidencia visible. El iPhone deja de consultar los resultados de esa sesión al desactivar el modo.
+- Pasaron `cd backend && go test ./...`, `git diff --check` y la compilación de GuideLocal para iOS Simulator con `xcodebuild`. La prueba con Ollama simulado cubre el aviso inicial, el silencio, el descarte de avisos idénticos consecutivos y la publicación de un estado que vuelve después de otra transición.
+- Punto de retoma: desplegar el backend e instalar la nueva compilación en el iPhone. Validar con Gemma y cámara real los casos de caja, mate y desactivación de la sección 7.
