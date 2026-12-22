@@ -7,7 +7,7 @@ type SessionMode string
 
 const (
 	ModeOnDemand SessionMode = "on_demand" // Default: VLM only when user asks or clicks "Analizar ahora"
-	ModeAssisted SessionMode = "assisted"  // Periodic lightweight perception + controlled proactive policy (Hito 2/3)
+	ModeAssisted SessionMode = "assisted"  // Periodic lightweight perception + controlled proactive policy (Milestone 2/3)
 	ModePaused   SessionMode = "paused"    // No new frames or audio accepted
 )
 
@@ -143,14 +143,14 @@ type FrameBufferStats struct {
 
 // SessionTelemetry aggregates performance and observability metrics for a session.
 type SessionTelemetry struct {
-	VLMCallsTotal       int              `json:"vlm_calls_total"`
-	VLMCallsSuccess     int              `json:"vlm_calls_success"`
-	VLMCallsError       int              `json:"vlm_calls_error"`
-	VLMAvgLatencyMs     int64            `json:"vlm_avg_latency_ms"`
-	VLMP95LatencyMs     int64            `json:"vlm_p95_latency_ms"`
-	LastModelUsed       string           `json:"last_model_used,omitempty"`
-	ActiveVLMInference  bool             `json:"active_vlm_inference"`
-	FrameBuffer         FrameBufferStats `json:"frame_buffer"`
+	VLMCallsTotal      int              `json:"vlm_calls_total"`
+	VLMCallsSuccess    int              `json:"vlm_calls_success"`
+	VLMCallsError      int              `json:"vlm_calls_error"`
+	VLMAvgLatencyMs    int64            `json:"vlm_avg_latency_ms"`
+	VLMP95LatencyMs    int64            `json:"vlm_p95_latency_ms"`
+	LastModelUsed      string           `json:"last_model_used,omitempty"`
+	ActiveVLMInference bool             `json:"active_vlm_inference"`
+	FrameBuffer        FrameBufferStats `json:"frame_buffer"`
 }
 
 // SessionDetail bundles a session with its steps, messages, recent events, and telemetry.

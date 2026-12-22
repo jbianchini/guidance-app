@@ -28,7 +28,7 @@ func TestOrchestratorEndToEndFlowAndHito2StaticDeduplication(t *testing.T) {
 
 	orch := New(st, fb, pol, ol, pc)
 
-	detail, err := orch.CreateSession("Instalar un SSD M.2 en mi PC", session.ModeOnDemand, nil)
+	detail, err := orch.CreateSession("Install an M.2 SSD in my PC", session.ModeOnDemand, nil)
 	if err != nil {
 		t.Fatalf("create session failed: %v", err)
 	}
@@ -46,7 +46,7 @@ func TestOrchestratorEndToEndFlowAndHito2StaticDeduplication(t *testing.T) {
 		t.Fatalf("unexpected frame buffer stats after first frame: %+v", stats)
 	}
 
-	// Verify Hito 2 events were persisted (frame_observed, scene_changed, object_detected, semantic_match)
+	// Verify Milestone 2 events were persisted (frame_observed, scene_changed, object_detected, semantic_match)
 	eventsBefore, err := orch.ListEvents(sessID, 50, 0)
 	if err != nil || len(eventsBefore) < 3 {
 		t.Fatalf("expected perception events after initial scene change, got %d (err=%v)", len(eventsBefore), err)
@@ -80,7 +80,7 @@ func TestOrchestratorEndToEndFlowAndHito2StaticDeduplication(t *testing.T) {
 
 	// Ask question on demand with frame in RAM
 	resp, err := orch.Ask(context.Background(), sessID, AskRequest{
-		Question: "¿Este conector M.2 es el adecuado?",
+		Question: "Is this the right M.2 connector?",
 	})
 	if err != nil {
 		t.Fatalf("ask failed: %v", err)

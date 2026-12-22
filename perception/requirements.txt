@@ -1,8 +1,7 @@
-# GuideLocal — Worker de Percepción (Python)
-# En Hito 0 e Hito 1 el servicio se ejecuta únicamente con la biblioteca estándar de Python (>=3.9)
-# para garantizar arranque reproducible sin instalar modelos pesados antes de tiempo.
-#
-# Dependencias previstas para Hito 2 (Percepción ligera) e Hito 4 (Voz):
+# GuideLocal — Python Perception worker
+# The basic worker runs with Python >=3.9 and the standard library.
+# These optional future integrations are not installed or enabled by this file.
+# Named YOLOX/SigLIP2 providers currently use heuristic adapters.
 # opencv-python-headless>=4.10.0.84
 # numpy>=1.26.0
 # onnxruntime-gpu>=1.19.0

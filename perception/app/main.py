@@ -1,4 +1,4 @@
-"""HTTP server for the GuideLocal Python perception worker (127.0.0.1:8001, Hito 2)."""
+"""HTTP server for the GuideLocal Python perception worker (127.0.0.1:8001, Milestone 2)."""
 
 import json
 import os
@@ -81,7 +81,7 @@ def create_handler(pipeline: PerceptionPipeline):
                 self._send_json(
                     501,
                     {
-                        "error": "Transcripción offline (Whisper) prevista para el Hito 4.",
+                        "error": "Offline transcription (Whisper) is planned for Milestone 4.",
                         "stage": "hito_4_pending",
                     },
                 )
@@ -111,7 +111,7 @@ def main() -> None:
     host = os.getenv("PERCEPTION_HOST", "127.0.0.1")
     port = int(os.getenv("PERCEPTION_PORT", "8001"))
     server = build_server(host, port)
-    log_json("INFO", "Starting GuideLocal Python perception worker (Hito 2)", host=host, port=port)
+    log_json("INFO", "Starting GuideLocal Python perception worker (Milestone 2)", host=host, port=port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

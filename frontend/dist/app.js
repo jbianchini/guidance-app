@@ -19,7 +19,7 @@ const state = {
   isThinking: false,
   pendingQuestion: null,
   errorBanner: null,
-  statusNote: 'La cámara se enciende al enviar un mensaje.',
+  statusNote: 'Sending a message turns on the camera.',
   previewDataUrl: null,
   stream: null,
   ws: null,
@@ -91,10 +91,10 @@ function toggleDictation() {
   recognition.onerror = ({ error }) => {
     if (error === 'aborted') return;
     state.errorBanner = error === 'not-allowed'
-      ? 'Permití el acceso al micrófono para dictar.'
+      ? 'Allow microphone access for dictation.'
       : error === 'no-speech'
-        ? 'No se escuchó ninguna palabra. Probá de nuevo.'
-        : 'No se pudo transcribir. Revisá el micrófono y la conexión.';
+        ? 'No speech detected. Try again.'
+        : 'Transcription failed. Check the microphone and connection.';
     render();
   };
   recognition.onend = () => {
@@ -109,7 +109,7 @@ function toggleDictation() {
     dictation = recognition;
     state.errorBanner = null;
   } catch {
-    state.errorBanner = 'No se pudo iniciar el dictado en este navegador.';
+    state.errorBanner = 'Could not start dictation in this browser.';
   }
   render();
 }
@@ -187,12 +187,12 @@ function render() {
   const ollamaOk = h?.ollama?.reachable && h?.ollama?.model_installed;
 
   const thinking = state.isThinking || state.pendingQuestion?.sending;
-  let pillText = 'En espera';
+  let pillText = 'Idle';
   let pillClass = 'state-idle';
-  if (state.errorBanner) { pillText = '⚠ Atención requerida'; pillClass = 'state-error'; }
-  else if (thinking) { pillText = '🧠 Analizando imagen...'; pillClass = 'state-thinking'; }
-  else if (isPaused) { pillText = '⏸ Observación pausada'; pillClass = 'state-paused'; }
-  else if (state.cameraActive && mode === 'assisted') { pillText = 'Observando'; pillClass = 'state-watching'; }
+  if (state.errorBanner) { pillText = '⚠ Attention required'; pillClass = 'state-error'; }
+  else if (thinking) { pillText = '🧠 Analyzing image...'; pillClass = 'state-thinking'; }
+  else if (isPaused) { pillText = '⏸ Observation paused'; pillClass = 'state-paused'; }
+  else if (state.cameraActive && mode === 'assisted') { pillText = 'Observing'; pillClass = 'state-watching'; }
 
   const savedMessages = cur?.messages || [];
   const pending = state.pendingQuestion;
@@ -207,13 +207,13 @@ function render() {
       <header class="top-bar">
         <div class="brand-block">
           <h1>GuideLocal</h1>
-          <span class="subtitle">Asistente Visual Local</span>
+          <span class="subtitle">Local Visual Assistant</span>
         </div>
         <div class="privacy-badge">
           <span class="dot ${state.cameraActive && !isPaused ? 'dot-live' : 'dot-off'}"></span>
-          <span>Cámara: <strong>${state.cameraActive ? (isPaused ? 'Pausada' : 'Activa') : 'Apagada'}</strong></span>
+          <span>Camera: <strong>${state.cameraActive ? (isPaused ? 'Paused' : 'Active') : 'Off'}</strong></span>
           <span class="sep">|</span>
-          <span>Privacidad: <strong>Solo RAM (${fb?.current_frames ?? 0}/${fb?.capacity ?? 10} cuadros, 0 en disco)</strong></span>
+          <span>Privacy: <strong>RAM only (${fb?.current_frames ?? 0}/${fb?.capacity ?? 10} frames, 0 on disk)</strong></span>
           <span class="sep">|</span>
           <span>100% Localhost</span>
         </div>
@@ -221,31 +221,31 @@ function render() {
 
       <div class="telemetry-bar">
         <div class="telemetry-group">
-          <span><strong>Modelo Visual (Ollama):</strong> ${
+          <span><strong>Vision model (Ollama):</strong> ${
             h
               ? `<span class="${ollamaOk ? 'badge-ok' : 'badge-warn'}">${escapeHtml(h.ollama.configured_model)} ${
-                  h.ollama.mock_mode ? '(Mock)' : ollamaOk ? '✓ Listo' : '⚠ No instalado / Offline'
+                  h.ollama.mock_mode ? '(Mock)' : ollamaOk ? '✓ Ready' : '⚠ Not installed / Offline'
                 }</span>`
-              : 'Verificando...'
+              : 'Checking...'
           }</span>
           <span><strong>GPU:</strong> ${
             h?.gpu?.detected
               ? `${escapeHtml(h.gpu.name)}${h.gpu.vram_total ? ` (${escapeHtml(h.gpu.vram_total)})` : ''}`
-              : 'CPU / No detectada'
+              : 'CPU / Not detected'
           }</span>
         </div>
         <div class="telemetry-group">
-          <span><strong>Consultas al modelo:</strong> ${tel?.vlm_calls_total ?? 0}</span>
-          <span><strong>Tiempo medio:</strong> ${tel?.vlm_avg_latency_ms ?? 0} ms</span>
-          <span><strong>Escenas nuevas / Repetidas ignoradas:</strong> ${fb?.scene_changes_detected ?? 0} / ${fb?.static_frames_skipped ?? 0}</span>
-          <button type="button" class="btn-small" id="btn-refresh-health">↻ Estado</button>
+          <span><strong>Model queries:</strong> ${tel?.vlm_calls_total ?? 0}</span>
+          <span><strong>Average time:</strong> ${tel?.vlm_avg_latency_ms ?? 0} ms</span>
+          <span><strong>New scenes / Repeated frames skipped:</strong> ${fb?.scene_changes_detected ?? 0} / ${fb?.static_frames_skipped ?? 0}</span>
+          <button type="button" class="btn-small" id="btn-refresh-health">↻ Status</button>
         </div>
       </div>
 
       ${
         h && !h.ollama.model_installed && !h.ollama.mock_mode
           ? `<div class="alert alert-warning">
-              <div>⚠ <strong>Modelo <code>${escapeHtml(h.ollama.configured_model)}</code> no está descargado en Ollama.</strong> Ejecutá <code>ollama pull ${escapeHtml(h.ollama.configured_model)}</code> o iniciá con el modelo que ya tenés: <code>OLLAMA_MODEL=${escapeHtml((h.ollama.vision_models_found && h.ollama.vision_models_found[0]) || 'qwen2.5vl:3b')} ./scripts/dev.sh</code></div>
+              <div>⚠ <strong>Model <code>${escapeHtml(h.ollama.configured_model)}</code> is not downloaded in Ollama.</strong> Run <code>ollama pull ${escapeHtml(h.ollama.configured_model)}</code> or start with an installed model: <code>OLLAMA_MODEL=${escapeHtml((h.ollama.vision_models_found && h.ollama.vision_models_found[0]) || 'qwen2.5vl:3b')} ./scripts/dev.sh</code></div>
             </div>`
           : ''
       }
@@ -254,7 +254,7 @@ function render() {
         state.errorBanner
           ? `<div class="alert alert-error">
               <div><strong>Error:</strong> ${escapeHtml(state.errorBanner)}</div>
-              <button type="button" class="btn-small" id="btn-close-err">Cerrar</button>
+              <button type="button" class="btn-small" id="btn-close-err">Close</button>
             </div>`
           : ''
       }
@@ -263,12 +263,12 @@ function render() {
         <div class="left-column">
           <section class="panel webcam-panel">
             <div class="panel-header">
-              <h2>Cámara / Imagen</h2>
+              <h2>Camera / Image</h2>
               <span class="status-caption">${escapeHtml(state.statusNote)}</span>
             </div>
             ${
               isPaused
-                ? `<div class="alert alert-info">⏸ <strong>Observación pausada:</strong> No se envían nuevos cuadros al backend.</div>`
+                ? `<div class="alert alert-info">⏸ <strong>Observation paused:</strong> No new frames are uploaded to the backend.</div>`
                 : ''
             }
             <div class="viewport-box" id="viewport-box">
@@ -280,8 +280,8 @@ function render() {
               ${
                 !state.cameraActive && !state.previewDataUrl
                   ? `<div class="viewport-placeholder">
-                      <p>📷 Cámara apagada</p>
-                      <p class="muted">Enviá un mensaje para encenderla o subí una imagen.</p>
+                      <p>📷 Camera off</p>
+                      <p class="muted">Send a message to turn it on, or upload an image.</p>
                     </div>`
                   : ''
               }
@@ -289,12 +289,12 @@ function render() {
             ${levelActive ? '<p id="visual-level-status" role="status"></p>' : ''}
             <div class="controls-row">
               <button type="button" class="btn ${state.cameraActive ? 'btn-danger' : 'btn-secondary'}" id="btn-toggle-cam">
-                ${state.cameraActive ? '⏹ Detener Webcam' : '🎥 Iniciar Webcam'}
+                ${state.cameraActive ? '⏹ Stop Webcam' : '🎥 Start Webcam'}
               </button>
-              ${state.cameraActive ? `<button type="button" class="btn btn-secondary" id="btn-level">${levelActive ? 'Cerrar nivel' : 'Nivel visual'}</button>` : ''}
-              ${levelActive ? '<button type="button" class="btn btn-outline" id="btn-calibrate-level">Volver a calibrar</button>' : ''}
+              ${state.cameraActive ? `<button type="button" class="btn btn-secondary" id="btn-level">${levelActive ? 'Close nivel' : 'Visual level'}</button>` : ''}
+              ${levelActive ? '<button type="button" class="btn btn-outline" id="btn-calibrate-level">Recalibrate</button>' : ''}
               <label class="btn btn-outline">
-                📁 Subir JPEG
+                📁 Upload JPEG
                 <input type="file" id="file-fixture" accept="image/jpeg,image/png" style="display:none" />
               </label>
             </div>
@@ -305,7 +305,7 @@ function render() {
         <div class="right-column">
           <section class="panel chat-panel">
             <div class="panel-header">
-              <h2>Conversación</h2>
+              <h2>Conversation</h2>
               <span class="state-pill ${pillClass}">${pillText}</span>
             </div>
             <div class="messages-list" id="messages-list">
@@ -314,9 +314,9 @@ function render() {
                   (m) => `
                 <div class="msg-bubble msg-${escapeHtml(m.role)}">
                   <div class="msg-meta">
-                    <strong>${m.role === 'user' ? 'Vos' : m.role === 'assistant' ? 'Asistente Visual' : 'Sistema'}</strong>
+                    <strong>${m.role === 'user' ? 'You' : m.role === 'assistant' ? 'Visual Assistant' : 'System'}</strong>
                     <span>${new Date(m.created_at).toLocaleTimeString()}</span>
-                    ${m.frame_id ? '<span class="frame-tag">📷 con foto</span>' : ''}
+                    ${m.frame_id ? '<span class="frame-tag">📷 with image</span>' : ''}
                   </div>
                   <div class="msg-content">${escapeHtml(m.content)}</div>
                 </div>`,
@@ -324,7 +324,7 @@ function render() {
                 .join('')}
               ${
                 thinking
-                  ? `<div class="msg-bubble msg-system">Pensando…</div>`
+                  ? `<div class="msg-bubble msg-system">Thinking…</div>`
                   : ''
               }
             </div>
@@ -333,14 +333,14 @@ function render() {
                 type="text"
                 id="input-question"
                 value="${escapeHtml(state.draftQuestion)}"
-                placeholder="Decime qué querés hacer…"
+                placeholder="Tell me what you want to do…"
               />
               <button type="button" class="btn btn-secondary" id="btn-dictate"
                 aria-pressed="${Boolean(dictation)}" ${SpeechRecognition ? '' : 'disabled'}
-                title="${SpeechRecognition ? 'El navegador puede usar un servicio en línea para transcribir' : 'Este navegador no admite dictado'}">
-                ${dictation ? 'Detener dictado' : '🎙 Dictar'}
+                title="${SpeechRecognition ? 'The browser may use an online transcription service' : 'This browser does not support dictation'}">
+                ${dictation ? 'Stop dictation' : '🎙 Dictate'}
               </button>
-              <button type="submit" class="btn btn-primary" ${thinking || dictation ? 'disabled' : ''}>Enviar</button>
+              <button type="submit" class="btn btn-primary" ${thinking || dictation ? 'disabled' : ''}>Send</button>
             </form>
           </section>
         </div>
@@ -413,7 +413,7 @@ async function sampleAssistedFrame() {
   } catch (err) {
     if (!request.signal.aborted && state.current?.session.id === session.id &&
         state.current.session.mode === 'assisted' && state.cameraActive) {
-      const message = `No se pudo enviar la captura asistida: ${err.message}`;
+      const message = `Could not upload the assisted frame: ${err.message}`;
       if (state.errorBanner !== message) {
         state.errorBanner = message;
         render();
@@ -439,7 +439,7 @@ function startCamera() {
       persistentVideoEl.srcObject = stream;
       state.cameraActive = true;
       state.errorBanner = null;
-      state.statusNote = 'Cámara activa.';
+      state.statusNote = 'Camera active.';
       render();
     }).finally(() => {
       cameraStartRequest = null;
@@ -453,7 +453,7 @@ async function captureForMessage() {
   try {
     await startCamera();
   } catch (err) {
-    throw new Error(`No se pudo abrir la cámara (${err.message}). Revisá el permiso del navegador o subí una imagen.`);
+    throw new Error(`Could not open the camera (${err.message}). Check browser permission or upload an image.`);
   }
 
   const stream = state.stream;
@@ -465,7 +465,7 @@ async function captureForMessage() {
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error(state.stream !== stream ? 'Apagaste la cámara.' : 'La cámara no entregó una imagen a tiempo.');
+  throw new Error(state.stream !== stream ? 'The camera was turned off.' : 'The camera did not provide an image in time.');
 }
 
 function bindEvents() {
@@ -507,7 +507,7 @@ function bindEvents() {
     try {
       await startCamera();
     } catch (err) {
-      state.errorBanner = `No se pudo abrir la webcam (${err.message}). Podés subir un JPEG con «📁 Subir JPEG».`;
+      state.errorBanner = `Could not open the webcam (${err.message}). Use Upload JPEG instead.`;
       render();
     }
   });
@@ -534,10 +534,10 @@ function bindEvents() {
                 capture_timestamp: new Date().toISOString(),
               }),
             });
-            state.statusNote = `Imagen «${file.name}» lista para consultar.`;
+            state.statusNote = `Image «${file.name}» ready for a question.`;
             await loadSession(state.current.session.id);
           } else {
-            state.statusNote = `Imagen «${file.name}» previsualizada (sesión en pausa).`;
+            state.statusNote = `Image «${file.name}» previewed (session paused).`;
             render();
           }
         } catch (err) {
@@ -556,9 +556,9 @@ function bindEvents() {
     if (dictation || !q || !state.current || state.pendingQuestion?.sending || state.isThinking) return;
     const sessionId = state.current.session.id;
     const command = q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[.!…]+$/, '');
-    const reset = /^(empecemos de nuevo|nueva sesion|limpia el chat)$/.test(command);
-    const pause = /^(pausa|pausa la observacion|para de mirar|deja de mirar)$/.test(command);
-    const resume = /^(segui|reanuda|reanuda la observacion|segui mirando)$/.test(command);
+    const reset = /^(start over|new session|clear chat|empecemos de nuevo|nueva sesion|limpia el chat)$/.test(command);
+    const pause = /^(pause|pause observation|stop watching|pausa|pausa la observacion|para de mirar|deja de mirar)$/.test(command);
+    const resume = /^(resume|resume observation|keep watching|segui|reanuda|reanuda la observacion|segui mirando)$/.test(command);
     if (reset || pause || resume) {
       state.draftQuestion = '';
       assistedFrameRequest?.abort();
@@ -583,7 +583,7 @@ function bindEvents() {
           connectWS(state.current.session.id);
         }
         state.errorBanner = null;
-        state.statusNote = reset ? 'Nueva conversación.' : pause ? 'Observación pausada.' : 'Observación reanudada.';
+        state.statusNote = reset ? 'New conversation.' : pause ? 'Observation paused.' : 'Observation resumed.';
       } catch (err) {
         state.errorBanner = err.message;
       } finally {
@@ -593,9 +593,9 @@ function bindEvents() {
       return;
     }
 
-    const asksForUpdates = /\b(avisame|notificame|observa|guiame|ayudame|mirame)\b/.test(command);
+    const asksForUpdates = /\b(notify me|observe|guide me|help me|watch me|avisame|notificame|observa|guiame|ayudame|mirame)\b/.test(command);
     if (state.current.session.mode === 'paused') {
-      state.errorBanner = 'Escribí «seguí» para reanudar la observación.';
+      state.errorBanner = 'Type resume to resume observation.';
       render();
       return;
     }

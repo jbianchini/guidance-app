@@ -16,7 +16,17 @@ enum VoiceSpeed: String, CaseIterable, Identifiable {
     case fast = "Rápida"
     case fastest = "Muy rápida"
 
+    // Raw values are persisted preferences from the original Spanish UI.
     var id: Self { self }
+
+    var displayName: String {
+        switch self {
+        case .slow: "Slow"
+        case .normal: "Normal"
+        case .fast: "Fast"
+        case .fastest: "Very fast"
+        }
+    }
 
     var rate: Float {
         switch self {
@@ -391,14 +401,14 @@ final class GuideModel: ObservableObject {
         guard dictationID == id else { return }
         guard permission == .authorized, await AVAudioApplication.requestRecordPermission() else {
             dictationID = nil
-            error = "Permití el micrófono y el reconocimiento de voz en Ajustes."
+            error = "Allow microphone access and speech recognition in Settings."
             return
         }
         guard dictationID == id else { return }
         let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "es-AR"))
         guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
             dictationID = nil
-            error = "El dictado local en español no está disponible en este iPhone."
+            error = "On-device Spanish dictation is unavailable on this iPhone."
             return
         }
 
@@ -428,7 +438,7 @@ final class GuideModel: ObservableObject {
                     }
                     if result?.isFinal == true || failure != nil {
                         if failure != nil && result == nil && self.draft == original {
-                            self.error = "No se pudo transcribir. Probá de nuevo."
+                            self.error = "Transcription failed. Try again."
                         }
                         self.stopDictation()
                     }
@@ -467,6 +477,7 @@ final class GuideModel: ObservableObject {
         if muted { voice.stopSpeaking(at: .immediate) }
     }
 
+    // Spanish pronunciation sample for the existing Spanish speech feature.
     func previewVoice() {
         speak("Estoy cebando un mate.", preview: true)
     }
@@ -478,7 +489,7 @@ final class GuideModel: ObservableObject {
             ?? spanishVoices.filter { $0.language != "es-ES" }.max { $0.quality.rawValue < $1.quality.rawValue }
             ?? spanishVoices.max { $0.quality.rawValue < $1.quality.rawValue }
         guard let chosen else {
-            error = "No hay una voz en español disponible en este iPhone."
+            error = "No Spanish voice is available on this iPhone."
             return
         }
         voice.stopSpeaking(at: .immediate)
@@ -549,14 +560,14 @@ struct GuideView: View {
                 if model.cameraOn {
                     if model.hasReference && !model.markingReference {
                         let visible = model.referenceVisible
-                        Label(visible == true ? "Objeto detectado" : visible == false ? "Objeto fuera de vista" : "Buscando objeto",
+                        Label(visible == true ? "Object detected" : visible == false ? "Object out of view" : "Searching for object",
                               systemImage: "circle.fill")
                             .foregroundStyle(visible == true ? Color.green : visible == false ? Color.yellow : Color.secondary)
                             .font(.footnote)
                         if visible == true, let learnedAt = model.lastLearnedView {
                             TimelineView(.explicit([learnedAt, learnedAt.addingTimeInterval(2)])) { timeline in
                                 if timeline.date < learnedAt.addingTimeInterval(2) {
-                                    Label("Aprendiendo…", systemImage: "circle.fill")
+                                    Label("Learning…", systemImage: "circle.fill")
                                         .foregroundStyle(.blue)
                                         .font(.footnote)
                                 }
@@ -565,16 +576,16 @@ struct GuideView: View {
                         }
                     }
                     if model.markingReference {
-                        Text("Acercá el objeto hasta que llene el recuadro.")
+                        Text("Move the object closer until it fills the box.")
                             .font(.footnote)
                     }
                     HStack {
-                        Button(model.markingReference ? "Guardar referencia" : "Marcar objeto") {
+                        Button(model.markingReference ? "Save reference" : "Mark object") {
                             Task { await model.markObject() }
                         }
                         .disabled(model.busy)
                         if model.hasReference || model.markingReference {
-                            Button(model.markingReference ? "Cancelar" : "Quitar referencia") {
+                            Button(model.markingReference ? "Cancel" : "Remove reference") {
                                 if model.markingReference { model.markingReference = false }
                                 else { model.clearReference() }
                             }
@@ -584,8 +595,8 @@ struct GuideView: View {
                     .font(.footnote)
                 }
                 if model.device == nil {
-                    Text("Abrí «Emparejar iPhone» en la PC y escaneá el QR.")
-                    Button(model.scanning ? "Cancelar" : "Escanear QR") {
+                    Text("Open Pair iPhone on the PC and scan the QR code.")
+                    Button(model.scanning ? "Cancel" : "Scan QR") {
                         if model.scanning { model.suspendMedia() }
                         else { Task { await model.scan() } }
                     }
@@ -600,7 +611,7 @@ struct GuideView: View {
                                     .background(.thinMaterial, in: .rect(cornerRadius: 12))
                                     .frame(maxWidth: .infinity, alignment: message.role == "user" ? .trailing : .leading)
                             }
-                            if model.busy { ProgressView("Pensando…") }
+                            if model.busy { ProgressView("Thinking…") }
                         }
                         .scrollTargetLayout()
                     }
@@ -610,15 +621,15 @@ struct GuideView: View {
                         maxHeight: model.cameraOn ? (model.messages.isEmpty && !model.busy ? 0 : 100) : .infinity
                     )
                     HStack {
-                        Button(model.listening ? "Detener" : "Dictar", systemImage: "mic") {
+                        Button(model.listening ? "Stop" : "Dictate", systemImage: "mic") {
                             Task { await model.dictate() }
                         }.labelStyle(.iconOnly)
-                        .accessibilityLabel(model.listening ? "Detener dictado" : "Dictar")
+                        .accessibilityLabel(model.listening ? "Stop dictation" : "Dictate")
                         .disabled(model.busy)
-                        TextField("Escribí o dictá", text: $model.draft, axis: .vertical)
+                        TextField("Type or dictate", text: $model.draft, axis: .vertical)
                             .textFieldStyle(.roundedBorder)
                             .disabled(model.listening)
-                        Button("Enviar", systemImage: "arrow.up.circle.fill") {
+                        Button("Send", systemImage: "arrow.up.circle.fill") {
                             Task { await model.send() }
                         }.labelStyle(.iconOnly)
                         .disabled(model.busy || model.listening || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -632,19 +643,19 @@ struct GuideView: View {
             .navigationTitle("GuideLocal")
             .toolbar {
                 if model.device != nil {
-                    Button(model.cameraOn ? "Detener observación" : "Observar con la cámara",
+                    Button(model.cameraOn ? "Stop observation" : "Watch with camera",
                            systemImage: model.cameraOn ? "video.slash" : "video") {
                         Task { await model.toggleCamera() }
                     }.labelStyle(.iconOnly)
                     .disabled(model.busy && !model.cameraOn)
-                    Button(model.muted ? "Activar voz" : "Silenciar voz",
+                    Button(model.muted ? "Enable speech" : "Mute speech",
                            systemImage: model.muted ? "speaker.slash" : "speaker.wave.2") {
                         model.toggleMute()
                     }.labelStyle(.iconOnly)
-                    Button("Elegir voz", systemImage: "waveform") { voiceSettings = true }
+                    Button("Choose voice", systemImage: "waveform") { voiceSettings = true }
                         .labelStyle(.iconOnly)
                         .disabled(model.listening)
-                    Button("Desvincular", systemImage: "link.badge.minus") { model.disconnect() }
+                    Button("Unpair", systemImage: "link.badge.minus") { model.disconnect() }
                         .labelStyle(.iconOnly)
                         .disabled(model.busy)
                 }
@@ -652,26 +663,26 @@ struct GuideView: View {
             .sheet(isPresented: $voiceSettings) {
                 NavigationStack {
                     Form {
-                        Picker("Voz", selection: $model.voiceID) {
-                            Text("Automática en español").tag("")
+                        Picker("Voice", selection: $model.voiceID) {
+                            Text("Automatic Spanish voice").tag("")
                             ForEach(model.spanishVoices, id: \.identifier) { voice in
                                 Text("\(voice.name) · \(voice.language)").tag(voice.identifier)
                             }
                         }
-                        Picker("Velocidad", selection: $model.voiceSpeed) {
+                        Picker("Speed", selection: $model.voiceSpeed) {
                             ForEach(VoiceSpeed.allCases) { speed in
-                                Text(speed.rawValue).tag(speed)
+                                Text(speed.displayName).tag(speed)
                             }
                         }
-                        Button("Probar voz") { model.previewVoice() }
+                        Button("Test voice") { model.previewVoice() }
                             .disabled(model.spanishVoices.isEmpty)
                         if model.spanishVoices.isEmpty {
-                            Text("No se encontró ninguna voz en español.")
+                            Text("No Spanish voices found.")
                         }
                     }
-                    .navigationTitle("Voz de GuideLocal")
+                    .navigationTitle("GuideLocal voice")
                     .toolbar {
-                        Button("Listo") { voiceSettings = false }
+                        Button("Done") { voiceSettings = false }
                     }
                 }
             }

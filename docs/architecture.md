@@ -1,28 +1,28 @@
-# Arquitectura actual de GuideLocal
+# Current GuideLocal architecture
 
-El [README](../README.md) presenta el arranque y el [spec](../SPEC.md) define la experiencia y aceptación.
+The [README](../README.md) covers startup; the [specification](../SPEC.md) defines the experience and acceptance criteria.
 
 ```mermaid
 flowchart TD
-    Phone[SwiftUI / iPhone] -->|HTTPS autenticado / LAN| Mobile[Gateway móvil Go]
-    Browser[React / navegador local] -->|HTTP + WebSocket / loopback| API[API Go]
+    Phone[SwiftUI / iPhone] -->|Authenticated HTTPS / LAN| Mobile[Go mobile gateway]
+    Browser[React / local browser] -->|HTTP + WebSocket / loopback| API[Go API]
     Mobile --> API
-    API --> Orchestrator[Orquestador / política por sesión]
-    Orchestrator -->|consultas de texto o imágenes| Ollama[Ollama configurable]
-    Orchestrator --> Worker[Perception Python]
-    Orchestrator --> Tracker[Referencias y cuadros / RAM]
-    Orchestrator --> Store[SQLite / texto y eventos]
+    API --> Orchestrator[Orchestrator / per-session policy]
+    Orchestrator -->|Text or image queries| Ollama[Configurable Ollama]
+    Orchestrator --> Worker[Python Perception]
+    Orchestrator --> Tracker[References and frames / RAM]
+    Orchestrator --> Store[SQLite / text and events]
 ```
 
-## Componentes y límites
+## Components and limitations
 
-- El backend usa SQLite sin CGO, mantiene un búfer acotado de cuadros por sesión y coordina las consultas al modelo. La política limita concurrencia por sesión y aplica un intervalo configurable entre evaluaciones proactivas.
-- El gateway móvil es optativo. Emite un QR temporal desde loopback y usa identidad TLS persistente más credenciales revocables. El iPhone guarda la vinculación en Keychain.
-- El seguimiento de referencia usa muestras visuales en RAM y puede aprender vistas adicionales. No equivale a reconocimiento robusto del objeto bajo cualquier ángulo u oclusión.
-- Perception expone señales de cambio y calidad. Los proveedores YOLOX/SigLIP2 actuales contienen lógica heurística, no inferencia semántica real. Incluso si se configura una sesión ONNX, `detect()` todavía usa el resultado heurístico.
-- El cliente iOS captura y envía secuencias de imágenes; el procesamiento del modelo tiene latencia. El comportamiento continuo requiere pruebas con cámara y hardware reales.
-- El cliente web mantiene controles del prototipo original. No define por sí solo la experiencia de la app iOS.
+- The backend uses SQLite without CGO, keeps a bounded per-session frame buffer, and coordinates model queries. Policy limits concurrency per session and applies a configurable proactive evaluation interval.
+- The optional mobile gateway generates a temporary QR through loopback and uses persistent TLS identity plus revocable credentials. The iPhone stores pairing in Keychain.
+- Reference tracking uses visual samples in RAM and can learn additional views. It is not robust object recognition across arbitrary angles or occlusions.
+- Perception exposes change and quality signals. Current YOLOX/SigLIP2 providers contain heuristic logic, not real semantic inference. Even with a configured ONNX session, `detect()` still returns its heuristic result.
+- The iOS client captures and uploads image sequences; model processing adds latency. Continuous behavior requires real-camera and real-hardware validation.
+- The standalone web client in `frontend/dist/` is served by Go and includes a visual level tool. The React/Vite development client in `frontend/src/` is a separate implementation with older step controls. A Vite build would replace the standalone client if written into `dist/`; use another output directory. Neither web client defines the native iOS experience.
 
-## Datos
+## Data
 
-Cuadros, referencias y vistas aprendidas quedan en RAM. Conversaciones, observaciones textuales y registros de ejecución se guardan en SQLite. La identidad móvil y las credenciales se conservan en archivos de datos. No incluir esos archivos en el repo ni en reportes públicos.
+Frames, references, and learned views stay in RAM. Conversations, text observations, and execution records are stored in SQLite. Mobile identity and credentials persist in data files. Never include those files in the repository or public reports.

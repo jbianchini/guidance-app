@@ -39,3 +39,6 @@ ios/GuideLocal.xcodeproj/
 ios/DerivedData/
 **/xcuserdata/
 *.xcuserstate
+
+# TypeScript incremental build cache
+*.tsbuildinfo

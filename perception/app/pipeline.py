@@ -1,4 +1,4 @@
-"""Perception pipeline coordinator for GuideLocal (Hito 2 active: OpenCV -> YOLOX -> SigLIP2)."""
+"""Perception pipeline coordinator for GuideLocal (Milestone 2 active: OpenCV -> YOLOX -> SigLIP2)."""
 
 import base64
 import time
@@ -14,12 +14,12 @@ MAX_FRAME_BYTES = 5 * 1024 * 1024  # 5 MB limit
 
 class PerceptionPipeline:
     """
-    Coordinates the Hito 2 tiered lightweight perception pipeline:
+    Coordinates the Milestone 2 tiered lightweight perception pipeline:
     1. OpenCV (CPU): frequent scene-change & image-quality check; filters out static scenes.
     2. YOLOX-nano/s: invoked ONLY when OpenCV detects a scene change.
     3. SigLIP2 (or CLIP adapter): invoked ONLY when OpenCV detects a scene change to compare
        the frame against goal-dependent candidate descriptions.
-    4. Whisper (STT): reserved for Hito 4.
+    4. Whisper (STT): reserved for Milestone 4.
     """
 
     def __init__(

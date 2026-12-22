@@ -1,4 +1,4 @@
-"""YOLOX-nano/s object detection provider (Hito 2, invoked after scene-change filter)."""
+"""YOLOX-nano/s object detection provider (Milestone 2, invoked after scene-change filter)."""
 
 import os
 from typing import Dict, Any, List, Optional
@@ -53,7 +53,7 @@ class YOLOXProvider:
             "backend": self.backend_mode,
             "score_threshold": self.score_threshold,
             "onnx_loaded": self._ort_session is not None,
-            "description": "Detección de objetos conocidos YOLOX-nano/s (activado solo tras cambio de escena)",
+            "description": "YOLOX-nano/s provider interface (heuristic output; activated after scene changes)",
         }
 
     def detect(self, frame_bytes: bytes, width: int = 640, height: int = 480) -> List[Dict[str, Any]]:
@@ -61,7 +61,7 @@ class YOLOXProvider:
             return []
 
         # When lightweight adapter mode is active (no ONNX file provided yet), emit a workspace object
-        # detection bounded to the central region so the Hito 2 event pipeline and UI can be verified.
+        # detection bounded to the central region so the Milestone 2 event pipeline and UI can be verified.
         if len(frame_bytes) >= 1024:
             return [
                 {

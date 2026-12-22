@@ -38,7 +38,7 @@ export function trackEdge(pixels, width, height, [left, right]) {
 export function createVisualLevel(video, announce) {
   const canvas = document.createElement('canvas');
   canvas.style.cssText = 'display:block;width:100%;height:auto;cursor:crosshair';
-  canvas.setAttribute('aria-label', 'Marcá los extremos de la referencia y del borde superior del espejo');
+  canvas.setAttribute('aria-label', 'Mark the endpoints of the reference and the top edge of the mirror');
   const context = canvas.getContext('2d', { willReadFrequently: true });
   let points = [];
   let stable = 0;
@@ -65,8 +65,8 @@ export function createVisualLevel(video, announce) {
     const status = document.getElementById('visual-level-status');
     if (points.length < 4) {
       status.textContent = points.length < 2
-        ? 'Con la cámara fija, marcá dos puntos de una línea nivelada en la pared.'
-        : 'Marcá dos puntos del borde superior del espejo.';
+        ? 'With the camera fixed, mark two points on a level line on the wall.'
+        : 'Mark two points on the top edge of the mirror.';
       for (const point of points) {
         context.fillStyle = '#58a6ff';
         context.fillRect(point.x - 3, point.y - 3, 6, 6);
@@ -81,16 +81,16 @@ export function createVisualLevel(video, announce) {
     if (mirror) drawLine(mirror.points, '#f2cc60');
     if (!reference || !mirror || reference.points.some((point, i) => Math.abs(point.y - points[i].y) > 5)) {
       stable = 0;
-      status.textContent = 'Mostrá ambos bordes. Si moviste la cámara, volvé a calibrar.';
+      status.textContent = 'Show both edges. Recalibrate if you moved the camera.';
       return;
     }
 
     const angle = (Math.atan(mirror.slope) - Math.atan(reference.slope)) * 180 / Math.PI;
-    const notice = Math.abs(angle) <= 1 ? 'Ahí quedó nivelado.'
-      : angle > 0 ? 'Levantá un poco la esquina derecha en la imagen.'
-      : 'Levantá un poco la esquina izquierda en la imagen.';
+    const notice = Math.abs(angle) <= 1 ? 'It is level now.'
+      : angle > 0 ? 'Raise the right corner in the image slightly.'
+      : 'Raise the left corner in the image slightly.';
     stable = Math.abs(angle) <= 1 ? stable + 1 : 0;
-    status.textContent = `Desvío: ${Math.abs(angle).toFixed(1)}°. ${stable < 4 && Math.abs(angle) <= 1 ? 'Verificando…' : notice}`;
+    status.textContent = `Deviation: ${Math.abs(angle).toFixed(1)}°. ${stable < 4 && Math.abs(angle) <= 1 ? 'Checking…' : notice}`;
     if ((Math.abs(angle) > 1.5 || stable >= 4) && notice !== lastNotice) {
       lastNotice = notice;
       announce(notice);

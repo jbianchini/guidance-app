@@ -13,7 +13,7 @@ func TestSQLiteStoreSessionLifecycleAndHumanConfirmationGuard(t *testing.T) {
 	}
 	defer st.Close()
 
-	sess, err := st.CreateSession("Instalar memoria RAM DDR4", session.ModeOnDemand)
+	sess, err := st.CreateSession("Install DDR4 RAM", session.ModeOnDemand)
 	if err != nil {
 		t.Fatalf("create session failed: %v", err)
 	}
@@ -22,7 +22,7 @@ func TestSQLiteStoreSessionLifecycleAndHumanConfirmationGuard(t *testing.T) {
 	}
 
 	// Verify assistant-suggested steps cannot be auto-confirmed on creation
-	step1, err := st.AddStep(sess.ID, "Identificar ranuras DIMM A2 y B2", session.StepSourceAssistant, session.StepConfirmed)
+	step1, err := st.AddStep(sess.ID, "Identify DIMM slots A2 and B2", session.StepSourceAssistant, session.StepConfirmed)
 	if err != nil {
 		t.Fatalf("add step failed: %v", err)
 	}
@@ -53,11 +53,11 @@ func TestSQLiteStoreSessionLifecycleAndHumanConfirmationGuard(t *testing.T) {
 		t.Fatalf("add model run failed: %v", err)
 	}
 
-	_, err = st.AddMessage(sess.ID, "user", "¿En qué ranura coloco el primer módulo?", "", "frame-1")
+	_, err = st.AddMessage(sess.ID, "user", "Which slot should hold the first module?", "", "frame-1")
 	if err != nil {
 		t.Fatalf("add user message failed: %v", err)
 	}
-	_, err = st.AddMessage(sess.ID, "assistant", "En la imagen se ven 4 ranuras DDR4; te sugiero usar DIMM A2 primero.", run.ID, "frame-1")
+	_, err = st.AddMessage(sess.ID, "assistant", "The image shows 4 DDR4 slots; I suggest using DIMM A2 first.", run.ID, "frame-1")
 	if err != nil {
 		t.Fatalf("add assistant message failed: %v", err)
 	}

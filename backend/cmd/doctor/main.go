@@ -45,32 +45,32 @@ func main() {
 	}
 
 	fmt.Println("====================================================")
-	fmt.Println(" GuideLocal — Doctor de Entorno y Dependencias (Hito 0)")
+	fmt.Println(" GuideLocal — Environment and Dependency Diagnostics (Milestone 0)")
 	fmt.Println("====================================================")
-	fmt.Printf("Estado general : %s\n", rep.Status)
-	fmt.Printf("Sistema / Arch : %s / %s (%d CPUs, %s)\n", rep.OS, rep.Arch, rep.NumCPU, rep.GoVersion)
-	fmt.Printf("GPU detectada  : %v (%s — %s)\n", rep.GPU.Detected, rep.GPU.Vendor, rep.GPU.Name)
+	fmt.Printf("Overall status : %s\n", rep.Status)
+	fmt.Printf("System / Arch : %s / %s (%d CPUs, %s)\n", rep.OS, rep.Arch, rep.NumCPU, rep.GoVersion)
+	fmt.Printf("GPU detected  : %v (%s — %s)\n", rep.GPU.Detected, rep.GPU.Vendor, rep.GPU.Name)
 	if rep.GPU.VRAMTotal != "" {
 		fmt.Printf("VRAM Total/Free: %s / %s (Driver: %s)\n", rep.GPU.VRAMTotal, rep.GPU.VRAMFree, rep.GPU.DriverVersion)
 	}
 	if rep.GPU.Notes != "" {
-		fmt.Printf("Nota GPU       : %s\n", rep.GPU.Notes)
+		fmt.Printf("GPU note       : %s\n", rep.GPU.Notes)
 	}
-	fmt.Printf("SQLite Local   : ok=%v (%s)\n", rep.SQLiteOK, cfg.SQLitePath)
-	fmt.Printf("Ollama Local   : reachable=%v url=%s mock=%v\n", rep.Ollama.Reachable, rep.Ollama.BaseURL, rep.Ollama.MockMode)
-	fmt.Printf("Modelo VLM     : %s (instalado=%v)\n", rep.Ollama.ConfiguredModel, rep.Ollama.ModelInstalled)
+	fmt.Printf("Local SQLite   : ok=%v (%s)\n", rep.SQLiteOK, cfg.SQLitePath)
+	fmt.Printf("Local Ollama   : reachable=%v url=%s mock=%v\n", rep.Ollama.Reachable, rep.Ollama.BaseURL, rep.Ollama.MockMode)
+	fmt.Printf("VLM model     : %s (installed=%v)\n", rep.Ollama.ConfiguredModel, rep.Ollama.ModelInstalled)
 	if len(rep.Ollama.VisionModelsFound) > 0 {
-		fmt.Printf("Modelos Visión : %v\n", rep.Ollama.VisionModelsFound)
+		fmt.Printf("Vision models : %v\n", rep.Ollama.VisionModelsFound)
 	}
 	if rep.Ollama.InstallCommandHint != "" {
-		fmt.Printf("Acción sugerida: Ejecutá '%s' para descargar el VLM objetivo.\n", rep.Ollama.InstallCommandHint)
+		fmt.Printf("Suggested action: run '%s' to download the target VLM.\n", rep.Ollama.InstallCommandHint)
 	}
 	if rep.Ollama.Error != "" {
-		fmt.Printf("Aviso Ollama   : %s\n", rep.Ollama.Error)
+		fmt.Printf("Ollama warning   : %s\n", rep.Ollama.Error)
 	}
 	fmt.Printf("Worker Python  : reachable=%v url=%s status=%s\n", rep.Perception.Reachable, rep.Perception.BaseURL, rep.Perception.Status)
 	if rep.Perception.Error != "" {
-		fmt.Printf("Nota Worker    : %s\n", rep.Perception.Error)
+		fmt.Printf("Worker note    : %s\n", rep.Perception.Error)
 	}
 	fmt.Println("====================================================")
 }

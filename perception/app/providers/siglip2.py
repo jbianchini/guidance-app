@@ -1,4 +1,4 @@
-"""SigLIP2 zero-shot image-text matching provider and CLIP adapter interface (Hito 2)."""
+"""SigLIP2 zero-shot image-text matching provider and CLIP adapter interface (Milestone 2)."""
 
 import hashlib
 import os
@@ -86,7 +86,7 @@ class SigLIP2Provider:
             "adapter": self._adapter.name,
             "match_threshold": self.match_threshold,
             "clip_adapter_available": True,
-            "description": "Comparación imagen-descripción candidata SigLIP2 (activado al cambiar escena o tarea)",
+            "description": "SigLIP2 candidate comparison interface (heuristic scoring on scene or task changes)",
         }
 
     def match_candidates(self, frame_bytes: bytes, candidates: List[str]) -> List[Dict[str, Any]]:

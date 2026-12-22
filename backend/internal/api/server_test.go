@@ -66,7 +66,7 @@ func TestAPISmokeFlowWithoutRealModels(t *testing.T) {
 	}
 
 	// 2. POST /api/sessions
-	createBody := `{"goal":"Instalar memoria RAM en motherboard ATX","mode":"on_demand"}`
+	createBody := `{"goal":"Install RAM on an ATX motherboard","mode":"on_demand"}`
 	rec = doRequest(h, http.MethodPost, "/api/sessions", createBody)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create session failed: status=%d body=%s", rec.Code, rec.Body.String())
@@ -89,7 +89,7 @@ func TestAPISmokeFlowWithoutRealModels(t *testing.T) {
 	}
 
 	// 4. POST /api/sessions/{id}/ask
-	askPayload := `{"question":"¿Qué ranuras ves libres en la placa?","analyze_now":true}`
+	askPayload := `{"question":"Which slots are free on the board?","analyze_now":true}`
 	rec = doRequest(h, http.MethodPost, "/api/sessions/"+sessID+"/ask", askPayload)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("post ask failed: status=%d body=%s", rec.Code, rec.Body.String())

@@ -49,10 +49,10 @@ enum ConnectionError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidCode: "El QR de GuideLocal no es válido."
-        case .rejected(401): "La PC rechazó el acceso. Generá un QR nuevo y volvé a emparejar."
-        case .rejected(let status): "La PC devolvió un error (\(status))."
-        case .storage: "No se pudo guardar el emparejamiento."
+        case .invalidCode: "The GuideLocal QR code is invalid."
+        case .rejected(401): "The PC rejected access. Generate a new QR code and pair again."
+        case .rejected(let status): "The PC returned an error (\(status))."
+        case .storage: "Could not save pairing."
         }
     }
 }

@@ -9,10 +9,10 @@ import (
 )
 
 var (
-	ErrSessionPaused     = errors.New("la sesión está en modo pausado; reanudá la observación para capturar nuevos cuadros o analizar")
-	ErrVLMBusy           = errors.New("ya hay una consulta visual al modelo en curso para esta sesión; esperá a que termine")
-	ErrProactiveDisabled = errors.New("las intervenciones proactivas solo están permitidas en modo asistido")
-	ErrProactiveCooldown = errors.New("intervención proactiva descartada por cooldown activo")
+	ErrSessionPaused     = errors.New("the session is paused; resume observation to capture new frames or analyze")
+	ErrVLMBusy           = errors.New("a visual model query is already running for this session; wait for it to finish")
+	ErrProactiveDisabled = errors.New("proactive interventions are only allowed in assisted mode")
+	ErrProactiveCooldown = errors.New("proactive intervention skipped during cooldown")
 )
 
 type TriggerReason string
@@ -25,10 +25,10 @@ const (
 
 // Engine enforces activation policies, concurrency limits, and cooldowns (SPEC.md section 6).
 type Engine struct {
-	mu               sync.Mutex
-	cooldown         time.Duration
-	activeVLM        map[string]bool
-	lastProactiveAt  map[string]time.Time
+	mu              sync.Mutex
+	cooldown        time.Duration
+	activeVLM       map[string]bool
+	lastProactiveAt map[string]time.Time
 }
 
 func NewEngine(proactiveCooldown time.Duration) *Engine {

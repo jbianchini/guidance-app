@@ -113,8 +113,8 @@ func (g *Gateway) Local(next http.Handler) http.Handler {
 	mux.HandleFunc("GET /mobile/setup", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><title>GuideLocal iPhone</title>
-<h1>Emparejar iPhone</h1><form method="post"><button>Generar código</button></form>
-<form method="post" action="/mobile/revoke"><button>Desvincular todos los dispositivos</button></form>`)
+<h1>Pair iPhone</h1><form method="post"><button>Generate code</button></form>
+<form method="post" action="/mobile/revoke"><button>Unpair all devices</button></form>`)
 	})
 	mux.HandleFunc("POST /mobile/setup", func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
@@ -130,8 +130,8 @@ func (g *Gateway) Local(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>GuideLocal iPhone</title>
-<h1>Escaneá este QR con GuideLocal</h1><p>Vence en cinco minutos. Se puede usar una vez.</p>
-<img alt="QR de emparejamiento" src="data:image/png;base64,%s"><p><a href="/mobile/setup">Volver</a></p>`, base64.StdEncoding.EncodeToString(png))
+<h1>Scan this QR with GuideLocal</h1><p>Expires in five minutes. Single use only.</p>
+<img alt="Pairing QR code" src="data:image/png;base64,%s"><p><a href="/mobile/setup">Back</a></p>`, base64.StdEncoding.EncodeToString(png))
 	})
 	mux.HandleFunc("POST /mobile/revoke", func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()

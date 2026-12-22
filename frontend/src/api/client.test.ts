@@ -14,7 +14,7 @@ test('GuideLocalApiClient sends session creation and ask requests to local backe
     if (url.endsWith('/api/sessions') && method === 'POST') {
       return new Response(
         JSON.stringify({
-          session: { id: 'sess-1', goal: 'Instalar RAM', mode: 'on_demand', status: 'active' },
+          session: { id: 'sess-1', goal: 'Install RAM', mode: 'on_demand', status: 'active' },
           steps: [],
           messages: [],
           observations: [],
@@ -41,14 +41,14 @@ test('GuideLocalApiClient sends session creation and ask requests to local backe
       );
     }
 
-    return new Response(JSON.stringify({ error: 'Ruta desconocida' }), { status: 404 });
+    return new Response(JSON.stringify({ error: 'Unknown route' }), { status: 404 });
   };
 
   const client = new GuideLocalApiClient('http://127.0.0.1:8080', mockFetch as typeof fetch);
-  const created = await client.createSession('Instalar RAM', 'on_demand');
+  const created = await client.createSession('Install RAM', 'on_demand');
   assert.equal(created.session.id, 'sess-1');
 
-  const askRes = await client.ask('sess-1', { question: '¿Qué ves?', analyzeNow: true });
+  const askRes = await client.ask('sess-1', { question: 'What do you see?', analyzeNow: true });
   assert.equal(askRes.assistant_message.content, 'Se observan 4 ranuras DDR4.');
   assert.equal(calls.length, 2);
 });

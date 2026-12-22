@@ -1,4 +1,4 @@
-"""Unit tests for the GuideLocal Python perception worker (Hito 2)."""
+"""Unit tests for the GuideLocal Python perception worker (Milestone 2)."""
 
 import base64
 import unittest
@@ -33,9 +33,9 @@ class TestPerceptionWorkerHito2(unittest.TestCase):
     def test_initial_frame_triggers_yolox_and_siglip2_then_static_scene_is_skipped(self) -> None:
         encoded_a = _make_fake_jpeg(120)
         candidates = [
-            "placa madre con ranuras DIMM de memoria RAM visibles",
-            "mano sosteniendo un módulo de memoria RAM",
-            "herramienta sobre la mesa",
+            "motherboard with visible RAM DIMM slots",
+            "hand holding a RAM module",
+            "a tool on the table",
         ]
 
         # 1. First frame of session: baseline scene change -> triggers YOLOX & SigLIP2

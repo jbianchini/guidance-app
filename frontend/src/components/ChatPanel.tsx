@@ -10,11 +10,11 @@ interface ChatPanelProps {
 }
 
 const STATE_LABELS: Record<AssistantVisualState, { text: string; className: string }> = {
-  idle: { text: 'En espera', className: 'state-idle' },
-  watching: { text: '👁 Viendo cámara', className: 'state-watching' },
-  thinking: { text: '🧠 Analizando imagen...', className: 'state-thinking' },
-  paused: { text: '⏸ Observación pausada', className: 'state-paused' },
-  error: { text: '⚠ Atención requerida', className: 'state-error' },
+  idle: { text: 'Idle', className: 'state-idle' },
+  watching: { text: '👁 Watching camera', className: 'state-watching' },
+  thinking: { text: '🧠 Analyzing image...', className: 'state-thinking' },
+  paused: { text: '⏸ Observation paused', className: 'state-paused' },
+  error: { text: '⚠ Attention required', className: 'state-error' },
 };
 
 export const ChatPanel: React.FC<ChatPanelProps> = ({
@@ -46,26 +46,26 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   return (
     <section className="panel chat-panel">
       <div className="panel-header">
-        <h2>Conversación</h2>
+        <h2>Conversation</h2>
         <span className={`state-pill ${badge.className}`}>{badge.text}</span>
       </div>
 
       <div className="messages-list" ref={listRef}>
         {messages.length === 0 ? (
-          <p className="muted">Escribí una pregunta abajo para empezar.</p>
+          <p className="muted">Type a question below to start.</p>
         ) : (
           messages.map((m) => (
             <div key={m.id} className={`msg-bubble msg-${m.role}`}>
               <div className="msg-meta">
                 <strong>
                   {m.role === 'user'
-                    ? 'Vos'
+                    ? 'You'
                     : m.role === 'assistant'
-                      ? 'Asistente Visual'
-                      : 'Sistema'}
+                      ? 'Visual Assistant'
+                      : 'System'}
                 </strong>
                 <span>{new Date(m.created_at).toLocaleTimeString()}</span>
-                {m.frame_id && <span className="frame-tag">📷 con foto</span>}
+                {m.frame_id && <span className="frame-tag">📷 with image</span>}
               </div>
               <div className="msg-content">{m.content}</div>
             </div>
@@ -73,7 +73,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
         )}
         {visualState === 'thinking' && (
           <div className="msg-bubble msg-system">
-            🧠 Mirando la captura y preparando respuesta...
+            🧠 Reviewing the frame and preparing a response...
           </div>
         )}
       </div>
@@ -83,11 +83,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Preguntá lo que quieras (si la cámara está activa, adjunta foto automáticamente)..."
+          placeholder="Ask a question (an image is attached automatically when the camera is on)..."
           disabled={disabled}
         />
         <button type="submit" className="btn btn-primary" disabled={disabled || !input.trim()}>
-          Enviar
+          Send
         </button>
       </form>
     </section>

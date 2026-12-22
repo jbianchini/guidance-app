@@ -22,7 +22,7 @@ type GPUInfo struct {
 	Notes         string `json:"notes,omitempty"`
 }
 
-// Report aggregates the full environment, hardware, and service readiness diagnostic (Hito 0).
+// Report aggregates the full environment, hardware, and service readiness diagnostic (Milestone 0).
 type Report struct {
 	Status     string                    `json:"status"` // "ok", "degraded"
 	Timestamp  time.Time                 `json:"timestamp"`
@@ -73,7 +73,7 @@ func DetectGPU() GPUInfo {
 					Detected: true,
 					Vendor:   "Apple",
 					Name:     brand + " (Metal / Unified Memory)",
-					Notes:    "Entorno macOS detectado (cliente/desarrollo secundario); nvidia-smi no aplica en macOS.",
+					Notes:    "macOS detected (secondary development/client machine); nvidia-smi does not apply on macOS.",
 				}
 			}
 		}
@@ -82,12 +82,12 @@ func DetectGPU() GPUInfo {
 	return GPUInfo{
 		Detected: false,
 		Vendor:   "unknown",
-		Name:     "No se detectó GPU NVIDIA vía nvidia-smi",
-		Notes:    "En Windows con RTX 2060 verificá que los drivers NVIDIA estén instalados y 'nvidia-smi' esté en PATH.",
+		Name:     "No NVIDIA GPU detected through nvidia-smi",
+		Notes:    "On Windows with an RTX 2060, check that NVIDIA drivers are installed and nvidia-smi is on PATH.",
 	}
 }
 
-// Run executes all Hito 0 health and dependency checks.
+// Run executes all Milestone 0 health and dependency checks.
 func Run(ctx context.Context, sqliteOK bool, ollamaClient *ollama.Client, perceptionClient *perception.Client) Report {
 	ollamaHealth := ollamaClient.CheckHealth(ctx)
 	perceptionHealth := perceptionClient.CheckHealth(ctx)

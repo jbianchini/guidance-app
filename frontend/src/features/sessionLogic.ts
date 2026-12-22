@@ -22,11 +22,11 @@ export function canSendFrames(mode: SessionMode): boolean {
 export function formatModeLabel(mode: SessionMode): string {
   switch (mode) {
     case 'on_demand':
-      return 'A demanda (predeterminado)';
+      return 'On demand (default)';
     case 'assisted':
-      return 'Asistido (eventos)';
+      return 'Assisted (events)';
     case 'paused':
-      return 'Observación pausada';
+      return 'Observation paused';
   }
 }
 

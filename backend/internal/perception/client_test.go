@@ -36,7 +36,7 @@ func TestPerceptionClientHealthAndAnalyze(t *testing.T) {
 					{Label: "workspace_object", Confidence: 0.78},
 				},
 				SemanticMatches: []SemanticMatchItem{
-					{Candidate: "placa madre con ranuras DIMM", Confidence: 0.81},
+					{Candidate: "motherboard with DIMM slots", Confidence: 0.81},
 				},
 			})
 		default:
@@ -63,7 +63,7 @@ func TestPerceptionClientHealthAndAnalyze(t *testing.T) {
 		"s1",
 		"f1",
 		[]byte{0xFF, 0xD8, 0xFF, 0xD9},
-		[]string{"placa madre con ranuras DIMM"},
+		[]string{"motherboard with DIMM slots"},
 	)
 	if err != nil {
 		t.Fatalf("unexpected analyze error: %v", err)
@@ -76,7 +76,7 @@ func TestPerceptionClientHealthAndAnalyze(t *testing.T) {
 func TestPerceptionLocalFallbackDeduplicatesStaticFrames(t *testing.T) {
 	client := NewClient("http://127.0.0.1:8001", 100*time.Millisecond, false)
 	frameA := []byte{0xFF, 0xD8, 0xFF, 0xE0, 10, 20, 30, 40, 50, 60, 0xFF, 0xD9}
-	candidates := []string{"placa madre con ranuras DIMM de memoria RAM visibles"}
+	candidates := []string{"motherboard with visible RAM DIMM slots"}
 
 	// 1. Initial frame -> scene_changed = true
 	res1, err := client.AnalyzeFrame(context.Background(), "s-local", "f-1", frameA, candidates)

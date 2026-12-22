@@ -123,13 +123,13 @@ func (c *Client) CheckHealth(ctx context.Context) HealthStatus {
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		status.Error = fmt.Sprintf("No se pudo conectar con Ollama en %s (%v). Verificá que 'ollama serve' esté corriendo.", c.baseURL, err)
+		status.Error = fmt.Sprintf("Could not connect to Ollama at %s (%v). Check that 'ollama serve' is running.", c.baseURL, err)
 		return status
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		status.Error = fmt.Sprintf("Ollama respondió HTTP %d en /api/tags", resp.StatusCode)
+		status.Error = fmt.Sprintf("Ollama returned HTTP %d at /api/tags", resp.StatusCode)
 		return status
 	}
 
@@ -139,7 +139,7 @@ func (c *Client) CheckHealth(ctx context.Context) HealthStatus {
 		} `json:"models"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		status.Error = fmt.Sprintf("Respuesta inválida de Ollama: %v", err)
+		status.Error = fmt.Sprintf("Invalid Ollama response: %v", err)
 		return status
 	}
 
@@ -164,15 +164,15 @@ func (c *Client) CheckHealth(ctx context.Context) HealthStatus {
 
 // BuildSystemPrompt constructs clear, natural instructions so VLMs describe what they see accurately.
 func BuildSystemPrompt() string {
-	return strings.TrimSpace(`Sos un asistente visual en vivo que mira la cámara del usuario y conversa en español de forma natural, útil y directa.
-Reglas:
-1. Mirá con atención la imagen adjunta en el último mensaje y respondé directamente lo que el usuario pregunta sobre lo que se ve.
-2. Nunca digas que la cámara está apagada ni pidas que activen la cámara: la imagen ya viene adjunta en la consulta.
-3. No inventes objetos que no estén en la imagen. Si algo se ve borroso o muy lejos, pedí que lo acerquen un poco a la cámara.
-4. Respondé a la pregunta más reciente. Usá los turnos anteriores para entender referencias como «eso» o «la remera de quién». Las respuestas anteriores del asistente pueden contener errores y no son evidencia visual.
-5. Si el usuario te corrige o dice que no entiende, reconsiderá la interpretación anterior. Aclará a qué te referías y, si la imagen o el contexto no alcanzan, hacé una pregunta concreta. Evitá repetir la respuesta anterior o dar una negativa genérica.
-6. Para indicar un lado del cuerpo, distinguí la izquierda o derecha de la persona de la izquierda o derecha de la imagen. Decí explícitamente qué perspectiva usás. Si no podés determinar el lado con certeza, pedí confirmación.
-7. Respondé en una o dos frases cortas, salvo que el usuario pida más detalle. Si corresponde avanzar, indicá una sola acción concreta. Evitá describir el fondo o cerrar con una pregunta genérica.`)
+	return strings.TrimSpace(`You are a live visual assistant looking at the user's camera and speaking natural, helpful, direct Spanish.
+Rules:
+1. Carefully inspect the image attached to the latest message and directly answer the user's question about what is visible.
+2. Never say the camera is off or ask the user to enable it: the current query already includes an image.
+3. Do not invent objects that are absent. If a detail is blurry or distant, ask for a closer view.
+4. Answer the latest question. Use previous turns to resolve references such as "that" or "whose shirt". Earlier assistant answers can be wrong and are not visual evidence.
+5. If the user corrects you or is confused, reconsider your interpretation. Clarify what you meant and ask one specific question if the image or context is insufficient. Avoid repeating a previous answer or a generic refusal.
+6. Distinguish the person's left/right from image left/right. State the perspective explicitly; ask for confirmation if uncertain.
+7. Use one or two short sentences unless more detail is requested. When advancing, give one concrete action. Avoid background descriptions and generic closing questions.`)
 }
 
 // BuildUserPrompt constructs the current turn's user message.
@@ -181,16 +181,16 @@ func BuildUserPrompt(q VisualQuery) string {
 
 	goal := strings.TrimSpace(q.SessionGoal)
 	if goal != "" && goal != "Sesión de asistencia visual general" && goal != "Asistencia visual en vivo" {
-		b.WriteString(fmt.Sprintf("[Contexto: el objetivo del usuario es «%s»]\n", goal))
+		b.WriteString(fmt.Sprintf("[Context: the user's goal is «%s»]\n", goal))
 	}
 
 	if len(q.CurrentSteps) > 0 {
-		b.WriteString("[Pasos actuales: " + strings.Join(q.CurrentSteps, "; ") + "]\n")
+		b.WriteString("[Current steps: " + strings.Join(q.CurrentSteps, "; ") + "]\n")
 	}
 
 	question := strings.TrimSpace(q.Question)
 	if question == "" {
-		question = "¿Qué ves en esta imagen de la cámara?"
+		question = "What do you see in this camera image?"
 	}
 	b.WriteString(question)
 	return b.String()
@@ -211,7 +211,7 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 
 	systemPrompt := BuildSystemPrompt()
 	if q.TextOnly {
-		systemPrompt = "Sos GuideLocal. Respondé en español en una o dos frases breves, salvo que te pidan más detalle. Usá el contexto de la conversación. Esta consulta es de texto y no tiene una imagen actual. Si necesitás ver algo para responder, pedí que activen la cámara y reenvíen la pregunta. No describas imágenes como si las estuvieras viendo."
+		systemPrompt = "You are GuideLocal. Reply in Spanish in one or two short sentences unless more detail is requested. Use conversation context. This is a text-only query without a current image. If you need visual evidence, ask the user to enable the camera and resend the question. Do not describe images as if you can currently see them."
 	}
 	messages := []chatMessage{
 		{Role: "system", Content: systemPrompt},
@@ -271,7 +271,7 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return VisualResponse{}, fmt.Errorf("error conectando con Ollama (%s): %w", c.baseURL, err)
+		return VisualResponse{}, fmt.Errorf("error connecting to Ollama (%s): %w", c.baseURL, err)
 	}
 	defer resp.Body.Close()
 
@@ -280,11 +280,11 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 		errText := strings.TrimSpace(string(bodyBytes))
 		if strings.Contains(strings.ToLower(errText), "not found") {
 			return VisualResponse{}, fmt.Errorf(
-				"el modelo '%s' no está instalado en Ollama (%s). Ejecutá 'ollama pull %s' o iniciá con un modelo ya instalado (ej: OLLAMA_MODEL=qwen2.5vl:3b ./scripts/dev.sh)",
+				"model '%s' is not installed in Ollama (%s). Run 'ollama pull %s' or start with an installed model (e.g. OLLAMA_MODEL=qwen2.5vl:3b ./scripts/dev.sh)",
 				c.model, errText, c.model,
 			)
 		}
-		return VisualResponse{}, fmt.Errorf("Ollama devolvió HTTP %d: %s", resp.StatusCode, errText)
+		return VisualResponse{}, fmt.Errorf("Ollama returned HTTP %d: %s", resp.StatusCode, errText)
 	}
 
 	var parsed struct {
@@ -296,7 +296,7 @@ func (c *Client) Analyze(ctx context.Context, q VisualQuery) (VisualResponse, er
 		EvalCount       int `json:"eval_count"`
 	}
 	if err := json.Unmarshal(bodyBytes, &parsed); err != nil {
-		return VisualResponse{}, fmt.Errorf("error decodificando respuesta de Ollama: %w", err)
+		return VisualResponse{}, fmt.Errorf("error decoding Ollama response: %w", err)
 	}
 
 	cleanAnswer, suggestedStep, uncertain := parseModelOutput(parsed.Message.Content)
@@ -319,13 +319,13 @@ func (c *Client) mockAnalyze(q VisualQuery, start time.Time) VisualResponse {
 
 	if hasImage {
 		answer = fmt.Sprintf(
-			"Veo la captura actual (%d bytes) asociada a «%s». El área principal está visible; verificá la alineación antes de continuar y confirmá el paso cuando estés listo.",
+			"I see the current frame (%d bytes) for «%s». The main area is visible; check alignment before continuing and confirm the step when ready.",
 			len(q.ImageJPEG), q.SessionGoal,
 		)
-		suggestedStep = "Verificar orientación del componente y confirmar alineación"
+		suggestedStep = "Check component orientation and confirm alignment"
 	} else {
-		answer = "Todavía no recibí una imagen de la cámara. Activá la webcam o subí un archivo JPEG para que pueda ver lo que estás haciendo."
-		suggestedStep = "Iniciar la webcam o subir una imagen de referencia"
+		answer = "No camera image has arrived yet. Start the webcam or upload a JPEG so I can see what you are doing."
+		suggestedStep = "Start the webcam or upload a reference image"
 		uncertain = true
 	}
 
@@ -340,6 +340,7 @@ func (c *Client) mockAnalyze(q VisualQuery, start time.Time) VisualResponse {
 	}
 }
 
+// Legacy Spanish output markers and uncertainty phrases remain accepted.
 func parseModelOutput(raw string) (cleanAnswer string, suggestedStep string, uncertain bool) {
 	lines := strings.Split(strings.TrimSpace(raw), "\n")
 	var kept []string
@@ -361,7 +362,12 @@ func parseModelOutput(raw string) (cleanAnswer string, suggestedStep string, unc
 		strings.Contains(lower, "acercar") ||
 		strings.Contains(lower, "otra toma") ||
 		strings.Contains(lower, "no se distingue") ||
-		strings.Contains(lower, "borros") {
+		strings.Contains(lower, "borros") ||
+		strings.Contains(lower, "closer view") ||
+		strings.Contains(lower, "close-up") ||
+		strings.Contains(lower, "another shot") ||
+		strings.Contains(lower, "cannot distinguish") ||
+		strings.Contains(lower, "blurry") {
 		uncertain = true
 	}
 	return cleanAnswer, suggestedStep, uncertain

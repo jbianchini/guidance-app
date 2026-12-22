@@ -40,7 +40,7 @@ export const App: React.FC = () => {
       setHealth(h);
     } catch (err) {
       setErrorBanner(
-        `No se pudo contactar al backend Go (/api/health): ${err instanceof Error ? err.message : String(err)}`,
+        `Could not reach the Go backend (/api/health): ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   }, [api]);
@@ -244,7 +244,7 @@ export const App: React.FC = () => {
       <header className="top-bar">
         <div className="brand-block">
           <h1>GuideLocal</h1>
-          <span className="subtitle">Asistente Visual Local</span>
+          <span className="subtitle">Local Visual Assistant</span>
         </div>
         <PrivacyBadge
           cameraActive={cameraActive}
@@ -262,9 +262,9 @@ export const App: React.FC = () => {
 
       {health && !health.ollama.model_installed && !health.ollama.mock_mode && (
         <div className="alert alert-warning">
-          ⚠ <strong>Modelo VLM objetivo no detectado en Ollama:</strong>{' '}
-          <code>{health.ollama.configured_model}</code>. Ejecutá{' '}
-          <code>ollama pull {health.ollama.configured_model}</code> o iniciá con{' '}
+          ⚠ <strong>Target VLM not found in Ollama:</strong>{' '}
+          <code>{health.ollama.configured_model}</code>. Run{' '}
+          <code>ollama pull {health.ollama.configured_model}</code> or start with{' '}
           <code>OLLAMA_MODEL={health.ollama.vision_models_found[0] || 'qwen2.5vl:3b'} ./scripts/dev.sh</code>.
         </div>
       )}
@@ -275,7 +275,7 @@ export const App: React.FC = () => {
             <strong>Error:</strong> {errorBanner}
           </div>
           <button type="button" className="btn-small" onClick={() => setErrorBanner(null)}>
-            Cerrar
+            Close
           </button>
         </div>
       )}
@@ -283,26 +283,26 @@ export const App: React.FC = () => {
       <section className="session-bar">
         <form className="goal-form" onSubmit={handleCreateNewSession}>
           <label htmlFor="goal-input">
-            <strong>¿Qué estás haciendo? (opcional):</strong>
+            <strong>What are you working on? (optional):</strong>
           </label>
           <input
             id="goal-input"
             type="text"
             value={goalInput}
             onChange={(e) => setGoalInput(e.target.value)}
-            placeholder="Escribí tu objetivo (ej: conectar un equipo, revisar una placa) o dejalo libre..."
+            placeholder="Enter a goal (e.g. connect hardware, inspect a board) or leave it blank..."
           />
           <button type="button" className="btn btn-secondary" onClick={handleUpdateGoal}>
-            Definir objetivo
+            Set goal
           </button>
           <button type="submit" className="btn btn-outline">
-            + Limpiar / Nueva sesión
+            + Clear / New session
           </button>
         </form>
 
         <div className="mode-controls">
           <span>
-            <strong>Modo ({formatModeLabel(mode)}):</strong>
+            <strong>Mode ({formatModeLabel(mode)}):</strong>
           </span>
           <div className="btn-group">
             <button
@@ -310,21 +310,21 @@ export const App: React.FC = () => {
               className={`btn-mode ${mode === 'on_demand' ? 'active' : ''}`}
               onClick={() => handleChangeMode('on_demand')}
             >
-              A demanda
+              On demand
             </button>
             <button
               type="button"
               className={`btn-mode ${mode === 'assisted' ? 'active' : ''}`}
               onClick={() => handleChangeMode('assisted')}
             >
-              Asistido (1 FPS)
+              Assisted (1 FPS)
             </button>
             <button
               type="button"
               className={`btn-mode btn-pause ${mode === 'paused' ? 'active' : ''}`}
               onClick={() => handleChangeMode(mode === 'paused' ? 'on_demand' : 'paused')}
             >
-              {mode === 'paused' ? '▶ Reanudar observación' : '⏸ Pausar observación'}
+              {mode === 'paused' ? '▶ Resume observation' : '⏸ Pause observation'}
             </button>
           </div>
         </div>

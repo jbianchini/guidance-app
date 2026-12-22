@@ -1,42 +1,42 @@
 # GuideLocal
 
-Asistente visual experimental que procesa conversaciones e imágenes con un modelo local mediante Ollama. El cliente principal es una app nativa para iPhone; una PC ejecuta el backend y la inferencia. También incluye un cliente web para desarrollo y diagnóstico.
+An experimental visual assistant that processes conversations and images through a local model served by Ollama. The main client is a native iPhone app; a PC runs the backend and inference. A web client is also available for development and diagnostics.
 
-El objetivo es ayudar con tareas prácticas mediante indicaciones breves, conservando el contexto de la conversación y usando evidencia visual cuando se habilita la cámara.
+GuideLocal aims to help with practical tasks through short instructions, conversation context, and visual evidence when the camera is enabled.
 
-## Estado
+## Status
 
-Prototipo en desarrollo, sin una versión estable publicada. Incluye chat con y sin cámara, dictado en iOS, lectura con voz y velocidad seleccionables, captura continua y seguimiento opcional de un objeto marcado. El modo de Observación descriptiva está en desarrollo; sus criterios de aceptación con cámara real siguen pendientes. Consultá [SPEC.md](SPEC.md) y [STATUS.md](STATUS.md) para distinguir implementación, pruebas y despliegue.
+Development prototype, with no stable release. Features include chat with or without a camera, iOS dictation, selectable speech voices and rates, continuous capture, and optional tracking of a marked object. Descriptive Observation mode is under development; acceptance testing with a real camera remains pending. See [SPEC.md](SPEC.md) and [STATUS.md](STATUS.md) to distinguish implementation, verification, and deployment.
 
-La interpretación visual puede equivocarse o inventar detalles. El rastreador usa referencias visuales y puede perder el objeto al girarlo u ocultarlo. Los proveedores denominados YOLOX y SigLIP2 incluyen adaptadores heurísticos: actualmente no realizan detección YOLOX ni embeddings SigLIP2 reales. Sus puntuaciones no demuestran que un objeto esté presente.
+Visual interpretation can be wrong or hallucinate details. Reference tracking can lose an object when it rotates or becomes occluded. The providers named YOLOX and SigLIP2 currently contain heuristic adapters, not actual YOLOX detection or SigLIP2 embeddings. Their scores do not establish that an object is present.
 
-## Arquitectura
+## Architecture
 
 ```mermaid
 flowchart LR
-    iPhone[App iPhone / SwiftUI] -->|HTTPS + credencial de dispositivo| Backend[Backend Go]
-    Web[Web / React] -->|HTTP local + WebSocket| Backend
-    Backend --> Ollama[Ollama / modelo de visión]
+    iPhone[iPhone app / SwiftUI] -->|HTTPS + device credential| Backend[Go backend]
+    Web[Web / React] -->|Local HTTP + WebSocket| Backend
+    Backend --> Ollama[Ollama / vision model]
     Backend --> Perception[Perception / Python]
-    Backend --> SQLite[SQLite / texto y eventos]
-    Backend --> RAM[RAM / imágenes y referencias]
+    Backend --> SQLite[SQLite / text and events]
+    Backend --> RAM[RAM / images and references]
 ```
 
-Las imágenes y referencias se mantienen en RAM. SQLite conserva mensajes, observaciones textuales y registros de ejecución. La identidad TLS y las credenciales de dispositivos se guardan en el directorio de datos. La inferencia usa el servidor Ollama configurado; para mantener los datos en tu equipo o LAN, usá un servidor bajo tu control. El dictado depende de la disponibilidad de reconocimiento en el dispositivo de iOS.
+Images and references stay in RAM. SQLite stores messages, text observations, and execution records. TLS identity and device credentials are stored in the data directory. Inference uses the configured Ollama server; use a server you control to keep data on your own machine or LAN. Dictation depends on iOS on-device recognition availability.
 
-## Requisitos
+## Requirements
 
-- Go **1.26 o posterior**, según [go.mod](backend/go.mod).
-- Python **3.9 o posterior**. El worker básico funciona con la biblioteca estándar.
-- Node.js **26** (versión usada en la verificación), con ejecución nativa de TypeScript para los tests; npm para el cliente web.
-- Ollama con un modelo que acepte imágenes. El valor predeterminado del repo es `qwen3-vl:4b`; se puede cambiar con `OLLAMA_MODEL`. Los modelos se descargan por separado y tienen sus propias licencias y requisitos de memoria.
-- Para compilar iOS: macOS, Xcode con SDK compatible con iOS 17+ y XcodeGen. La instalación en un iPhone requiere configurar la firma.
+- Go **1.26 or later**, as specified in [go.mod](backend/go.mod).
+- Python **3.9 or later**. The basic worker uses only the standard library.
+- Node.js **26** (the version used for verification), with native TypeScript execution for tests; npm for the web client.
+- Ollama with an image-capable model. The repository default is `qwen3-vl:4b`, configurable with `OLLAMA_MODEL`. Models are downloaded separately and have their own licenses and memory requirements.
+- For iOS builds: macOS, Xcode with an iOS 17+ compatible SDK, and XcodeGen. Installing on an iPhone requires signing configuration.
 
-La velocidad y la memoria necesarias dependen del modelo y el hardware. Los tests con mocks no miden la calidad visual ni el rendimiento de la GPU.
+Speed and memory requirements depend on the model and hardware. Mock tests do not measure visual accuracy or GPU performance.
 
-## Inicio rápido: navegador local
+## Quick start: local browser
 
-Desde un clon del repo, instalá las dependencias web:
+Clone the repository and install web dependencies:
 
 ```sh
 git clone https://github.com/jbianchini/guidance-app.git
@@ -44,32 +44,34 @@ cd guidance-app
 npm --prefix frontend ci
 ```
 
-Copiá `.env.example` a `.env` para personalizar la configuración (`cp .env.example .env` en macOS/Linux o `Copy-Item .env.example .env` en PowerShell). El backend lee `backend/.env` primero y luego `.env` de la raíz; las variables ya definidas en el entorno tienen prioridad. Los scripts de descarga leen la variable de entorno `OLLAMA_MODEL`, no el archivo `.env`.
+Copy `.env.example` to `.env` to customize settings (`cp .env.example .env` on macOS/Linux or `Copy-Item .env.example .env` in PowerShell). The backend reads `backend/.env` first, then the root `.env`; existing environment variables take precedence. Model download scripts read the `OLLAMA_MODEL` environment variable, not `.env`.
 
-Con Ollama ejecutándose, descargá el modelo predeterminado:
+With Ollama running, download the default model:
 
 ```sh
 ollama pull qwen3-vl:4b
 ```
 
-Iniciá los servicios desde la raíz:
+Start services from the repository root:
 
-| Entorno | Diagnóstico | Arranque |
+| Environment | Diagnostics | Start |
 | --- | --- | --- |
 | macOS | `./scripts/doctor.sh` | `./scripts/dev.sh` |
 | Windows PowerShell | `.\scripts\doctor.ps1` | `.\scripts\dev.ps1` |
 
-Abrí <http://127.0.0.1:8080>. El backend sirve el bundle web versionado; si modificás el frontend, ejecutá `npm --prefix frontend run build`. Para Vite con recarga automática: `npm --prefix frontend run dev` y <http://127.0.0.1:5173>.
+Open <http://127.0.0.1:8080>. The backend serves the standalone client in `frontend/dist/`. The React/Vite development client in `frontend/src/` is a separate implementation and does not currently generate that standalone client. For Vite live reload, run `npm --prefix frontend run dev` and open <http://127.0.0.1:5173>. Build React into a separate directory to avoid replacing the standalone client.
 
-El script POSIX de arranque requiere `lsof`. En Windows, cerrá la instancia anterior antes de volver a ejecutar el script. Para Linux u otro arranque manual, iniciá `python3 -m app.main` desde `perception/` y `go run ./cmd/server` desde `backend/`, en terminales separadas.
+The POSIX startup script requires `lsof`. On Windows, close the previous instance before starting again. For Linux or manual startup, run `python3 -m app.main` from `perception/` and `go run ./cmd/server` from `backend/` in separate terminals.
 
-## App para iPhone
+## iPhone app
 
-Seguí [ios/README.md](ios/README.md) para generar el proyecto Xcode, configurar el acceso HTTPS en la LAN y vincular el teléfono mediante un QR de un solo uso. La app valida la huella TLS dentro del flujo de vinculación; no requiere instalar una autoridad certificadora en el teléfono. El descubrimiento automático de cambios de IP sigue pendiente.
+Follow [ios/README.md](ios/README.md) to generate the Xcode project, enable LAN HTTPS access, and pair the phone using a single-use QR code. The app checks the TLS fingerprint during pairing; no certificate authority needs to be installed on the phone. Automatic discovery after an IP change is still pending.
 
-El puerto web/API 8080 es local y no está pensado para exposición pública. Habilitá el acceso móvil solo en una red privada de confianza. Consultá [SECURITY.md](SECURITY.md).
+The web/API listener on port 8080 is local and is not intended for public exposure. Enable mobile access only on a trusted private network. See [SECURITY.md](SECURITY.md).
 
-## Verificación
+The interface and repository documentation are in English. The existing iOS speech features target Spanish; model instructions preserve Spanish conversational responses. Legacy persisted session labels and model-output markers remain supported for compatibility.
+
+## Verification
 
 ```sh
 cd backend
@@ -79,16 +81,16 @@ cd ../perception
 python3 -m unittest discover -s tests -v
 cd ../frontend
 npm test
-npm run build
+npm run build -- --outDir /tmp/guidelocal-react-build
 ```
 
-También están disponibles `./scripts/smoke-test.sh` y `.\scripts\smoke-test.ps1` desde la raíz. El smoke test usa un fixture y Ollama simulado; no requiere un modelo descargado. Los tests de API pueden requerir permiso para abrir puertos de loopback.
+The root scripts `./scripts/smoke-test.sh` and `.\scripts\smoke-test.ps1` run the test suites and mock smoke test. The smoke test uses a fixture and simulated Ollama, so no downloaded model is required. API tests may require permission to open loopback ports.
 
-## Documentación y contribuciones
+## Documentation and contributions
 
-- [SPEC.md](SPEC.md): comportamiento esperado y aceptación.
-- [STATUS.md](STATUS.md): estado y evidencia de verificación; incluye una bitácora histórica.
-- [AGENTS.md](AGENTS.md): instrucciones para agentes que trabajen en el código.
-- [CONTRIBUTING.md](CONTRIBUTING.md): contribuciones y comprobaciones.
-- [docs/architecture.md](docs/architecture.md): componentes y límites actuales.
-- [docs/setup-windows.md](docs/setup-windows.md): arranque en Windows.
+- [SPEC.md](SPEC.md): expected behavior and acceptance criteria.
+- [STATUS.md](STATUS.md): implementation status and verification evidence, including historical records.
+- [AGENTS.md](AGENTS.md): instructions for coding agents.
+- [CONTRIBUTING.md](CONTRIBUTING.md): contributions and checks.
+- [docs/architecture.md](docs/architecture.md): current components and limitations.
+- [docs/setup-windows.md](docs/setup-windows.md): Windows setup.

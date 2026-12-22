@@ -1,4 +1,4 @@
-"""Whisper local STT provider stub (prepared for Hito 4)."""
+"""Whisper local STT provider stub (prepared for Milestone 4)."""
 
 from typing import Dict, Any
 
@@ -12,8 +12,8 @@ class WhisperProvider:
             "name": "whisper",
             "enabled": self.enabled,
             "stage": "hito_4_pending",
-            "description": "Transcripción de voz offline faster-whisper/whisper.cpp (no instalado en Hito 1)",
+            "description": "Offline faster-whisper/whisper.cpp transcription (not installed in Milestone 1)",
         }
 
     def transcribe(self, audio_bytes: bytes, language: str = "es") -> Dict[str, Any]:
-        raise NotImplementedError("STT local (Whisper) se implementará en el Hito 4.")
+        raise NotImplementedError("Local STT (Whisper) is planned for Milestone 4.")

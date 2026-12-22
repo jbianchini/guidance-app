@@ -1,22 +1,16 @@
-> Documento histórico. Para el estado actual y las instrucciones vigentes, consultar [README](../README.md), [SPEC](../SPEC.md) y [STATUS](../STATUS.md).
+# Original agent bootstrap instructions — archived
 
-# Prompt inicial para Agente
+> Historical document. Follow the current [README](../README.md), [SPEC](../SPEC.md), [STATUS](../STATUS.md), and [AGENTS](../AGENTS.md) for new work.
 
-Vas a iniciar un proyecto completamente nuevo, llamado de forma provisoria **GuideLocal**.
+The original assignment was to create GuideLocal, implementing only Milestones 0 and 1 in the first iteration:
 
-Leé `SPEC.md` del repositorio en su totalidad. Es la fuente de verdad para objetivos, arquitectura, límites, hitos y criterios de aceptación. No mezcles este proyecto con desarrollos anteriores de videovigilancia o edición audiovisual.
+1. Read the full specification. Do not mix this assistant with surveillance or video-editing projects.
+2. Audit OS, NVIDIA GPU, drivers, and tools. The original target was Windows, Ryzen 7, RTX 2060 with 12 GB VRAM, and 32 GB RAM. Do not assume Docker, WSL2, or CUDA is installed.
+3. Bootstrap Go orchestration, React/Vite, and a Python worker, without installing heavy vision or speech models yet.
+4. Implement webcam preview, JPEG fallback, session goals, chat, manual analysis, pause, and error states.
+5. Connect local Ollama and Qwen3-VL 4B using a recent image, question, and context. Document model installation without cloud APIs.
+6. Store sessions and messages in SQLite; never automatically store frames. Include health checks, typed contracts, unit tests, and a model-free smoke test.
+7. Document reproducible Windows startup and missing requirements. Test a fixture and a real image where possible; never claim untested success.
+8. Report files, checks, demonstrated behavior, and next steps. Stop before the next milestone rather than installing every proposed model.
 
-Tu trabajo en esta primera iteración consiste en **implementar exclusivamente el Hito 0 y el Hito 1**:
-
-1. Inspeccioná el sistema operativo, la GPU NVIDIA, drivers y herramientas locales existentes. El hardware objetivo es Ryzen 7 + RTX 2060 12 GB VRAM + 32 GB RAM, normalmente Windows. No presupongas que Docker/WSL2/CUDA están instalados.
-2. Inicializá un monorepo con backend en Go, frontend React/Vite y worker Python como servicio preparado, pero sin instalar YOLOX/SigLIP2/Whisper todavía.
-3. Implementá una UI web de webcam, creación de sesión con objetivo, chat contextual, botón «Analizar ahora», pausa y estados de error.
-4. Conectá Go con la API local de Ollama y Qwen3-VL 4B para razonamiento a partir de una captura JPEG + pregunta + contexto. Si el modelo no está instalado, documentá/automatizá su descarga sin usar APIs cloud.
-5. Persistí sesiones y mensajes en SQLite. Prohibido persistir frames de forma automática.
-6. Incluí health checks, configuración por variables de entorno, tests unitarios y un smoke test sin modelos (mocks).
-7. Dejá instrucciones simples para iniciar el sistema en Windows; registrá los comandos exactos ejecutados y cualquier requisito faltante.
-8. Probá lo implementado con una imagen de fixture y, si el entorno lo permite, con la webcam. No declares éxito sin pruebas.
-
-**Restricciones:** no agregues proveedores cloud, telemetría, autenticación remota ni frameworks innecesarios. No intentes resolver proactividad, tracking, YOLOX, SigLIP2 o audio en esta primera versión. Tratá los datos visuales como privados y no confiables. No inventes resultados de benchmarks.
-
-**Al terminar:** reportá archivos creados, tests ejecutados y sus resultados, instrucciones para arrancar, funcionamiento demostrado y pendientes para Hito 2. Si hay obstáculos de hardware, implementá adaptadores/mock para que la base siga funcionando.
+Original constraints: no cloud inference, external telemetry, unnecessary frameworks, or global configuration changes. Treat visual content as private and untrusted. Keep perception adapters optional so the basic workflow remains usable.

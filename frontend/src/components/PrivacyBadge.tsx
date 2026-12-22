@@ -16,14 +16,14 @@ export const PrivacyBadge: React.FC<PrivacyBadgeProps> = ({
 }) => {
   const isPaused = mode === 'paused';
   return (
-    <div className="privacy-badge" role="status" aria-label="Estado de privacidad">
+    <div className="privacy-badge" role="status" aria-label="Privacy status">
       <span className={`dot ${cameraActive && !isPaused ? 'dot-live' : 'dot-off'}`} />
       <span>
-        Cámara: <strong>{cameraActive ? (isPaused ? 'Pausada' : 'Activa') : 'Apagada'}</strong>
+        Camera: <strong>{cameraActive ? (isPaused ? 'Paused' : 'Active') : 'Off'}</strong>
       </span>
       <span className="sep">|</span>
       <span>
-        Privacidad: <strong>Solo RAM ({framesInRam}/{capacity} cuadros, 0 en disco)</strong>
+        Privacy: <strong>RAM only ({framesInRam}/{capacity} frames, 0 on disk)</strong>
       </span>
       <span className="sep">|</span>
       <span>100% Localhost</span>

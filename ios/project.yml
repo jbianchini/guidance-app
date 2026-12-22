@@ -13,8 +13,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.guidelocal.ios
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSCameraUsageDescription: GuideLocal usa la cámara para emparejar y enviar capturas.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: GuideLocal usa el micrófono para dictar mensajes.
-        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: GuideLocal convierte tu voz en texto en el iPhone.
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: GuideLocal se conecta a tu PC en la misma red.
+        INFOPLIST_KEY_NSCameraUsageDescription: GuideLocal uses the camera for pairing and sending frames.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: GuideLocal uses the microphone for dictation.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: GuideLocal converts your speech to text on the iPhone.
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: GuideLocal connects to your PC on the same network.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

@@ -127,7 +127,7 @@ func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, init
 		mode = session.ModeOnDemand
 	}
 	if !session.ValidMode(mode) {
-		return session.SessionDetail{}, fmt.Errorf("modo de sesión inválido: %s", mode)
+		return session.SessionDetail{}, fmt.Errorf("invalid session mode: %s", mode)
 	}
 
 	sess, err := o.store.CreateSession(goal, mode)
@@ -137,7 +137,7 @@ func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, init
 
 	if len(initialSteps) == 0 && goal != "Asistencia visual en vivo" && goal != "Sesión de asistencia visual general" {
 		initialSteps = []string{
-			"Mostrar el área de trabajo o componente ante la cámara",
+			"Show the workspace or component to the camera",
 		}
 	}
 	for _, title := range initialSteps {
@@ -146,9 +146,9 @@ func (o *Orchestrator) CreateSession(goal string, mode session.SessionMode, init
 		}
 	}
 
-	welcomeMsg := "Escribime para empezar. Al enviar un mensaje se enciende la cámara, salvo que hayas subido una imagen."
+	welcomeMsg := "Write a message to start. Sending a message starts the camera unless you uploaded an image."
 	if goal != "Asistencia visual en vivo" {
-		welcomeMsg = fmt.Sprintf("Sesión iniciada con objetivo: «%s». Activá la webcam o subí una imagen para empezar.", sess.Goal)
+		welcomeMsg = fmt.Sprintf("Session started with goal: «%s». Start the webcam or upload an image to begin.", sess.Goal)
 	}
 	_, _ = o.store.AddMessage(
 		sess.ID,
@@ -205,7 +205,7 @@ func (o *Orchestrator) GetSessionDetail(sessionID string) (session.SessionDetail
 
 func (o *Orchestrator) UpdateSession(sessionID string, goal *string, mode *session.SessionMode, status *session.SessionStatus) (session.SessionDetail, error) {
 	if mode != nil && !session.ValidMode(*mode) {
-		return session.SessionDetail{}, fmt.Errorf("modo de sesión inválido: %s", *mode)
+		return session.SessionDetail{}, fmt.Errorf("invalid session mode: %s", *mode)
 	}
 	sess, err := o.store.UpdateSession(sessionID, goal, mode, status)
 	if err != nil {
@@ -221,7 +221,7 @@ func (o *Orchestrator) UpdateSession(sessionID string, goal *string, mode *sessi
 	return o.GetSessionDetail(sessionID)
 }
 
-// IngestFrame validates a JPEG capture, runs the Hito 2 lightweight perception pipeline
+// IngestFrame validates a JPEG capture, runs the Milestone 2 lightweight perception pipeline
 // (OpenCV -> YOLOX -> SigLIP2), filters out static/duplicate frames without triggering
 // repetitive events or VLM calls, and stores changed frames in the volatile RAM ring buffer.
 func (o *Orchestrator) IngestFrame(ctx context.Context, sessionID string, jpegData []byte, capturedAt time.Time) (store.MemoryFrame, session.FrameBufferStats, error) {
@@ -310,7 +310,7 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 	provisionalID := uuid.NewString()
 	analysis, _ := o.perception.AnalyzeFrame(ctx, sessionID, provisionalID, jpegData, candidates)
 
-	// Hito 2 deduplication: if scene is static (and we already have a baseline frame in RAM),
+	// Milestone 2 deduplication: if scene is static (and we already have a baseline frame in RAM),
 	// skip storing redundant frames and do NOT emit repetitive events or VLM calls.
 	if analysis.StaticScene && !analysis.IsInitialFrame {
 		if latest, err := o.frames.Latest(sessionID); err == nil {
@@ -331,7 +331,7 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 		Kind:            session.EventFrameObserved,
 		Source:          "browser_capture",
 		Confidence:      1.0,
-		Summary:         fmt.Sprintf("Captura JPEG recibida en memoria RAM (%d bytes)", len(jpegData)),
+		Summary:         fmt.Sprintf("JPEG frame received in RAM (%d bytes)", len(jpegData)),
 		EvidenceFrameID: frame.FrameID,
 		Metadata: map[string]interface{}{
 			"size_bytes":        len(jpegData),
@@ -344,9 +344,9 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 	if analysis.SceneChanged {
 		o.frames.RecordSceneChange(sessionID)
 
-		summary := fmt.Sprintf("Cambio visual detectado (score=%.2f)", analysis.ChangeScore)
+		summary := fmt.Sprintf("Visual change detected (score=%.2f)", analysis.ChangeScore)
 		if analysis.IsInitialFrame {
-			summary = "Escena inicial establecida en memoria visual"
+			summary = "Initial scene established in visual memory"
 		}
 		obsScene, _ := o.store.AddObservation(session.Observation{
 			SessionID:       sessionID,
@@ -371,7 +371,7 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 				Kind:            session.EventObjectDetected,
 				Source:          "yolox",
 				Confidence:      det.Confidence,
-				Summary:         fmt.Sprintf("Objeto detectado: %s (score=%.2f)", det.Label, det.Confidence),
+				Summary:         fmt.Sprintf("Object detected: %s (score=%.2f)", det.Label, det.Confidence),
 				EvidenceFrameID: frame.FrameID,
 				Metadata: map[string]interface{}{
 					"label":  det.Label,
@@ -389,7 +389,7 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 				Kind:            session.EventSemanticMatch,
 				Source:          "siglip2",
 				Confidence:      match.Confidence,
-				Summary:         fmt.Sprintf("Hipótesis visual coincidente: «%s» (score=%.2f)", match.Candidate, match.Confidence),
+				Summary:         fmt.Sprintf("Matching visual hypothesis: «%s» (score=%.2f)", match.Candidate, match.Confidence),
 				EvidenceFrameID: frame.FrameID,
 				Metadata: map[string]interface{}{
 					"candidate": match.Candidate,
@@ -407,7 +407,7 @@ func (o *Orchestrator) ingestFrame(ctx context.Context, sessionID string, jpegDa
 			Kind:            session.EventVisualUncertain,
 			Source:          "opencv",
 			Confidence:      0.35,
-			Summary:         "Calidad de imagen baja detectada (posible desenfoque o baja iluminación)",
+			Summary:         "Low image quality detected (possible blur or low light)",
 			EvidenceFrameID: frame.FrameID,
 		})
 		o.broadcast(sessionID, "observation", obsQual)
@@ -477,7 +477,7 @@ func (o *Orchestrator) guideProactively(ctx context.Context, sessionID string, s
 func (o *Orchestrator) evaluateProactively(ctx context.Context, messages []session.ConversationMessage, goal string, activeStep []string, history []ollama.HistoryTurn, earlier [][]byte, after store.MemoryFrame) {
 	sessionID := after.SessionID
 
-	const instruction = "Las capturas están en orden temporal. Primero comprobá si los elementos necesarios para evaluar el objetivo y el paso actual se ven con claridad en las últimas capturas. Si el objeto está fuera de cuadro, tapado o no se distingue, respondé SIN_AVISO. Si se ve pero el usuario todavía no hizo el movimiento, también respondé SIN_AVISO. Solo si observás evidencia nueva de progreso verificable o un error concreto que podés corregir, devolvé dos líneas: EVIDENCIA: el cambio directamente visible en la secuencia; AVISO: una frase corta para el usuario. Para confirmar una acción observá el resultado o el movimiento completo: sostener o inclinar una pava no demuestra que entró agua al mate. No inventes estados, no repitas avisos y no describas tu razonamiento."
+	const instruction = "The frames are in temporal order. First check that the elements needed to evaluate the goal and current step are clearly visible in the latest frames. If an object is off-screen, occluded, or indistinct, return SIN_AVISO. Also return SIN_AVISO when it is visible but the user has not acted yet. Only with new evidence of verifiable progress or a concrete correctable error, return two lines: EVIDENCIA: the directly visible change in the sequence; AVISO: one short Spanish sentence for the user. Confirm an action only from its result or complete movement: holding or tilting a kettle does not prove water entered a mate cup. Do not invent states, repeat notices, or describe your reasoning."
 	started := time.Now()
 	result, err := o.ollama.Analyze(ctx, ollama.VisualQuery{
 		SessionGoal:  goal,
@@ -559,7 +559,7 @@ func (o *Orchestrator) ConfirmStep(sessionID, stepID string, status session.Step
 		Kind:       session.EventStepCandidate,
 		Source:     "user",
 		Confidence: 1.0,
-		Summary:    fmt.Sprintf("Paso actualizado por el usuario a '%s': %s", step.Status, step.Title),
+		Summary:    fmt.Sprintf("Step updated by the user to '%s': %s", step.Status, step.Title),
 		Metadata: map[string]interface{}{
 			"step_id": step.ID,
 			"status":  step.Status,
@@ -610,7 +610,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 	// If running against a real VLM (not mock unit tests) and no frame is available yet,
 	// fail fast with a clear message instead of calling the VLM blind and polluting chat history.
 	if !req.TextOnly && len(frameBytes) == 0 && !o.ollama.IsMock() {
-		errNoCam := fmt.Errorf("no se recibió imagen de la cámara. Tocá «🎥 Iniciar Webcam» (o «📁 Subir JPEG») y esperá un segundo a que se vea el video antes de preguntar")
+		errNoCam := fmt.Errorf("no camera image received. Select Start Webcam or Upload JPEG and wait for the preview before asking")
 		o.broadcast(sessionID, "error", map[string]interface{}{"error": errNoCam.Error()})
 		return AskResponse{}, errNoCam
 	}
@@ -624,7 +624,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 	questionText := strings.TrimSpace(req.Question)
 	displayQuestion := questionText
 	if displayQuestion == "" {
-		displayQuestion = "🔍 Analizar ahora (evaluar captura actual respecto al objetivo)"
+		displayQuestion = "🔍 Analyze now (evaluate the current frame against the goal)"
 	}
 
 	userMsg, err := o.store.AddMessage(sessionID, "user", displayQuestion, "", frameID)
@@ -648,7 +648,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 	for _, st := range steps {
 		confirmedTag := ""
 		if st.ConfirmedByUser {
-			confirmedTag = " (confirmado por usuario)"
+			confirmedTag = " (confirmed by user)"
 		}
 		stepSummaries = append(stepSummaries, fmt.Sprintf("[%s] %s%s", st.Status, st.Title, confirmedTag))
 	}
@@ -733,7 +733,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 			Kind:            session.EventVisualUncertain,
 			Source:          "vlm",
 			Confidence:      confidence,
-			Summary:         "El VLM indicó incertidumbre visual o solicitó otra toma más cercana.",
+			Summary:         "The VLM indicated visual uncertainty or requested a closer view.",
 			EvidenceFrameID: frameID,
 		})
 	}
@@ -763,7 +763,7 @@ func (o *Orchestrator) Ask(ctx context.Context, sessionID string, req AskRequest
 				Kind:            session.EventStepCandidate,
 				Source:          "vlm",
 				Confidence:      confidence,
-				Summary:         "Paso sugerido por asistente (requiere confirmación humana): " + st.Title,
+				Summary:         "Assistant-suggested step (requires human confirmation): " + st.Title,
 				EvidenceFrameID: frameID,
 			})
 		}

@@ -17,26 +17,26 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({
   return (
     <section className="panel events-panel">
       <div className="panel-header">
-        <h2>Monitor Automático de Escena (Filtro de movimiento)</h2>
+        <h2>Automatic scene monitor (motion filter)</h2>
         <span className="status-caption">
-          Escenas nuevas: <strong>{sceneChangesDetected}</strong> | Cuadros repetidos ignorados:{' '}
+          New scenes: <strong>{sceneChangesDetected}</strong> | Repeated frames skipped:{' '}
           <strong>{staticFramesSkipped}</strong>
         </span>
       </div>
       <p className="safety-note">
         💡{' '}
         <em>
-          Para no saturar tu GPU, el sistema compara cada cuadro en CPU: si la imagen no cambió, se
-          ignora automáticamente sin volver a llamar al modelo pesado.
+          To reduce GPU work, the system compares frames on the CPU. If the image has not changed, it is
+          skipped automatically without calling the larger model again.
         </em>
       </p>
 
       <details className="tech-details">
-        <summary>Ver registro técnico de eventos ({observations.length})</summary>
+        <summary>View technical event log ({observations.length})</summary>
         {candidateCatalog.length > 0 && (
           <div className="catalog-box" style={{ marginTop: '8px' }}>
             <div className="catalog-title">
-              Descripciones candidatas activas para esta tarea:
+              Active candidate descriptions for this task:
             </div>
             <div className="catalog-chips">
               {candidateCatalog.map((cand, idx) => (
@@ -49,7 +49,7 @@ export const EventsPanel: React.FC<EventsPanelProps> = ({
         )}
         <div className="events-list" style={{ marginTop: '8px' }}>
           {observations.length === 0 ? (
-            <p className="muted">Sin eventos registrados.</p>
+            <p className="muted">No events recorded.</p>
           ) : (
             observations.slice(0, 10).map((ev) => (
               <div key={ev.event_id} className={`event-row event-kind-${ev.kind}`}>

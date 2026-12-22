@@ -29,7 +29,7 @@ check_listener() {
   }; then
     return 0
   fi
-  echo "El PID $pid no corresponde al servicio $service de GuideLocal. No se detuvo ningún proceso." >&2
+  echo "PID $pid does not belong to the GuideLocal $service service. No process was stopped." >&2
   return 1
 }
 
@@ -73,16 +73,16 @@ for port in "$backend_port" "$perception_port"; do
     sleep 0.2
   done
   if [[ -n "$(listeners "$port")" ]]; then
-    echo "El puerto $port sigue ocupado. No se puede iniciar GuideLocal." >&2
+    echo "Port $port is still in use. GuideLocal cannot start." >&2
     exit 1
   fi
 done
 
-echo "Iniciando Worker Python en el puerto $perception_port ..."
+echo "Starting the Python worker on port $perception_port ..."
 (cd "$ROOT_DIR/perception" && exec python3 -m app.main) &
 PY_PID=$!
 
-echo "Iniciando Backend Go en el puerto $backend_port ..."
+echo "Starting the Go backend on port $backend_port ..."
 (cd "$ROOT_DIR/backend" && exec "$build_dir/server") &
 BACKEND_PID=$!
 

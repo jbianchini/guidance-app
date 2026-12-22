@@ -1,4 +1,4 @@
-# GuideLocal — Descarga local del modelo VLM en Ollama (Windows PowerShell)
+# GuideLocal — Download the local Ollama VLM (Windows PowerShell)
 param(
     [string]$Model = $env:OLLAMA_MODEL
 )
@@ -6,6 +6,6 @@ if ([string]::IsNullOrWhiteSpace($Model)) {
     $Model = "qwen3-vl:4b"
 }
 
-Write-Host "Descargando modelo local en Ollama: $Model ..." -ForegroundColor Cyan
+Write-Host "Downloading local Ollama model: $Model ..." -ForegroundColor Cyan
 ollama pull $Model
 ollama list

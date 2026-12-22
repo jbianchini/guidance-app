@@ -26,7 +26,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
-  const [statusNote, setStatusNote] = useState<string>('Sin captura en sesión aún.');
+  const [statusNote, setStatusNote] = useState<string>('No frame captured in this session yet.');
 
   const isPaused = !canSendFrames(mode);
 
@@ -69,7 +69,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     }
   });
 
-  // Hito 2: Periodic 1 FPS lightweight perception sampling in 'assisted' mode with backpressure
+  // Milestone 2: Periodic 1 FPS lightweight perception sampling in 'assisted' mode with backpressure
   useEffect(() => {
     if (mode !== 'assisted' || !cameraActive) return;
 
@@ -93,7 +93,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     setCameraError(null);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraError(
-        'El navegador no expone getUserMedia en este contexto. Podés cargar una imagen JPEG de prueba abajo.',
+        'The browser does not provide getUserMedia in this context. Upload a test JPEG below.',
       );
       return;
     }
@@ -113,7 +113,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setCameraError(
-        `No se pudo acceder a la webcam (${msg}). Usá «Subir JPEG / Fixture» para continuar sin cámara.`,
+        `Could not access the webcam (${msg}). Use Upload JPEG / Fixture to continue without a camera.`,
       );
       setCameraActive(false);
       onCameraStateChange(false);
@@ -124,24 +124,24 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     if (isPaused) return;
     const jpeg = grabCurrentJPEG(1280);
     if (!jpeg) {
-      setCameraError('Iniciá la cámara o subí una imagen JPEG primero.');
+      setCameraError('Start the camera or upload a JPEG first.');
       return;
     }
     await onCaptureFrame(jpeg);
-    setStatusNote(`Cuadro JPEG procesado por percepción ligera (${new Date().toLocaleTimeString()}).`);
+    setStatusNote(`JPEG frame processed by lightweight perception (${new Date().toLocaleTimeString()}).`);
   };
 
   const handleStaticBurstTest = async () => {
     if (isPaused) return;
     const jpeg = grabCurrentJPEG(640);
     if (!jpeg) {
-      setCameraError('Iniciá la cámara o subí un archivo JPEG primero para probar deduplicación.');
+      setCameraError('Start the camera or upload a JPEG before testing deduplication.');
       return;
     }
     for (let i = 0; i < 3; i++) {
       await onCaptureFrame(jpeg);
     }
-    setStatusNote('Ráfaga estática (3 cuadros idénticos) enviada: deduplicación verificada sin llamar al VLM.');
+    setStatusNote('Static burst (3 identical frames) sent: deduplication checked without calling the VLM.');
   };
 
   const handleAnalyzeClick = async () => {
@@ -149,7 +149,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
     const jpeg = grabCurrentJPEG(1280) || undefined;
     await onAnalyzeNow(jpeg);
     if (jpeg) {
-      setStatusNote(`Análisis visual VLM solicitado (${new Date().toLocaleTimeString()}).`);
+      setStatusNote(`VLM visual analysis requested (${new Date().toLocaleTimeString()}).`);
     }
   };
 
@@ -176,7 +176,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
           setStatusNote(`Imagen de prueba «${file.name}» analizada en RAM.`);
         } else {
           setStatusNote(
-            `Imagen «${file.name}» previsualizada (sesión en pausa: no se envió al backend).`,
+            `Image «${file.name}» previewed (session paused: not sent to the backend).`,
           );
         }
       };
@@ -188,7 +188,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
   return (
     <section className="panel webcam-panel">
       <div className="panel-header">
-        <h2>Vista Visual (Webcam / Imagen Fixture)</h2>
+        <h2>Visual view (webcam / image fixture)</h2>
         <span className="status-caption">{statusNote}</span>
       </div>
 
@@ -196,8 +196,8 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
 
       {isPaused && (
         <div className="alert alert-info">
-          ⏸ <strong>Observación pausada:</strong> No se envían nuevos cuadros al backend hasta que
-          cambies el modo a «A demanda» o «Asistido».
+          ⏸ <strong>Observation paused:</strong> No new frames are uploaded until you
+          switch to On demand or Assisted mode.
         </div>
       )}
 
@@ -211,15 +211,15 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
         {!cameraActive && previewDataUrl && (
           <img
             src={previewDataUrl}
-            alt="Captura o fixture cargado"
+            alt="Uploaded frame or fixture"
             className="preview-image"
           />
         )}
         {!cameraActive && !previewDataUrl && (
           <div className="viewport-placeholder">
-            <p>📷 Cámara detenida</p>
+            <p>📷 Camera stopped</p>
             <p className="muted">
-              Podés iniciar tu webcam o subir una imagen JPEG de prueba (ej.{' '}
+              Start the webcam or upload a test JPEG (e.g.{' '}
               <code>tests/fixtures/sample_board.jpg</code>).
             </p>
           </div>
@@ -229,11 +229,11 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
       <div className="controls-row">
         {!cameraActive ? (
           <button type="button" className="btn btn-secondary" onClick={startCamera}>
-            🎥 Iniciar Webcam
+            🎥 Start Webcam
           </button>
         ) : (
           <button type="button" className="btn btn-danger" onClick={stopCamera}>
-            ⏹ Detener Webcam
+            ⏹ Stop Webcam
           </button>
         )}
 
@@ -243,7 +243,7 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
           disabled={disabled || isPaused || (!cameraActive && !previewDataUrl)}
           onClick={handleManualCapture}
         >
-          📸 Capturar cuadro a RAM
+          📸 Capture frame to RAM
         </button>
 
         <button
@@ -251,9 +251,9 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
           className="btn btn-secondary"
           disabled={disabled || isPaused || (!cameraActive && !previewDataUrl)}
           onClick={handleStaticBurstTest}
-          title="Envía 3 cuadros idénticos seguidos para comprobar que se filtran sin disparar el VLM"
+          title="Send 3 identical frames to verify they are filtered without triggering the VLM"
         >
-          🔄 Probar escena inmóvil (x3)
+          🔄 Test static scene (x3)
         </button>
 
         <button
@@ -262,11 +262,11 @@ export const WebcamPanel: React.FC<WebcamPanelProps> = ({
           disabled={disabled || isPaused}
           onClick={handleAnalyzeClick}
         >
-          🔍 Analizar ahora (VLM)
+          🔍 Analyze now (VLM)
         </button>
 
         <label className="btn btn-outline file-label">
-          📁 Subir JPEG / Fixture
+          📁 Upload JPEG / Fixture
           <input
             type="file"
             accept="image/jpeg,image/png"

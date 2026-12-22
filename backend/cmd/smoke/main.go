@@ -33,7 +33,7 @@ func main() {
 	if err != nil {
 		jpegBytes, err = os.ReadFile("tests/fixtures/sample_board.jpg")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "ERROR: no se pudo leer fixture JPEG (%v)\n", err)
+			fmt.Fprintf(os.Stderr, "ERROR: could not read JPEG fixture (%v)\n", err)
 			os.Exit(1)
 		}
 	}
@@ -52,20 +52,20 @@ func main() {
 	orch := orchestrator.New(st, fb, pol, ol, pc)
 
 	fmt.Println("====================================================")
-	fmt.Printf(" GuideLocal — Prueba E2E Hito 1 + Hito 2 (mock=%v, model=%s)\n", useMock, ol.Model())
+	fmt.Printf(" GuideLocal — Milestone 1 + Milestone 2 E2E test (mock=%v, model=%s)\n", useMock, ol.Model())
 	fmt.Println("====================================================")
 
-	// 1. Crear sesión con objetivo y catálogo de descripciones candidatas (Hito 2)
-	detail, err := orch.CreateSession("Quiero instalar una memoria RAM DDR4 en mi PC", session.ModeOnDemand, nil)
+	// 1. Create a session with a goal and candidate descriptions (Milestone 2)
+	detail, err := orch.CreateSession("I want to install DDR4 RAM in my PC", session.ModeOnDemand, nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "FAIL CreateSession: %v\n", err)
 		os.Exit(1)
 	}
 	sessID := detail.Session.ID
-	fmt.Printf("[1/7] Sesión creada: %s | Objetivo: %s\n", sessID, detail.Session.Goal)
-	fmt.Printf("      Catálogo SigLIP2 (%d descripciones candidatas): %v\n", len(detail.CandidateCatalog), detail.CandidateCatalog[:2])
+	fmt.Printf("[1/7] Session created: %s | Goal: %s\n", sessID, detail.Session.Goal)
+	fmt.Printf("      SigLIP2 catalog (%d candidate descriptions): %v\n", len(detail.CandidateCatalog), detail.CandidateCatalog[:2])
 
-	// 2. Enviar captura JPEG inicial -> dispara OpenCV (scene_changed) + YOLOX + SigLIP2
+	// 2. Send the initial JPEG -> trigger OpenCV (scene_changed) + YOLOX + SigLIP2
 	ctx := context.Background()
 	frame, stats, err := orch.IngestFrame(ctx, sessID, jpegBytes, time.Now().UTC())
 	if err != nil {
@@ -76,10 +76,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "FAIL: frame persisted to disk!")
 		os.Exit(1)
 	}
-	fmt.Printf("[2/7] Captura inicial en RAM: frame_id=%s (%d bytes, scene_changes=%d, persisted_to_disk=%v)\n",
+	fmt.Printf("[2/7] Initial frame in RAM: frame_id=%s (%d bytes, scene_changes=%d, persisted_to_disk=%v)\n",
 		frame.FrameID, len(jpegBytes), stats.SceneChangesDetected, stats.PersistedToDisk)
 
-	// 3. Prueba Hito 2 de escena inmóvil: enviar 3 cuadros idénticos y comprobar deduplicación sin VLM
+	// 3. Milestone 2 static-scene test: send 3 identical frames and verify deduplication without the VLM
 	for i := 0; i < 3; i++ {
 		_, stats, err = orch.IngestFrame(ctx, sessID, jpegBytes, time.Now().UTC())
 		if err != nil {
@@ -88,16 +88,16 @@ func main() {
 		}
 	}
 	if stats.StaticFramesSkipped != 3 {
-		fmt.Fprintf(os.Stderr, "FAIL: se esperaban 3 frames estáticos filtrados, se obtuvieron %d\n", stats.StaticFramesSkipped)
+		fmt.Fprintf(os.Stderr, "FAIL: expected 3 filtered static frames, got %d\n", stats.StaticFramesSkipped)
 		os.Exit(1)
 	}
 	events, _ := orch.ListEvents(sessID, 20, 0)
-	fmt.Printf("[3/7] Escena estática verificada (Hito 2): %d cuadros idénticos filtrados | %d eventos registrados | 0 llamadas espontáneas al VLM\n",
+	fmt.Printf("[3/7] Static scene verified (Milestone 2): %d identical frames skipped | %d events recorded | 0 spontaneous VLM calls\n",
 		stats.StaticFramesSkipped, len(events))
 
-	// 4. Primera consulta visual bajo demanda sobre la captura
-	q1 := "¿Qué componentes y ranuras de memoria RAM ves en esta imagen de placa madre?"
-	fmt.Printf("[4/7] Pregunta 1: %s\n", q1)
+	// 4. First on-demand visual query about the frame
+	q1 := "Which components and RAM slots can you see in this motherboard image?"
+	fmt.Printf("[4/7] Question 1: %s\n", q1)
 	res1, err := orch.Ask(ctx, sessID, orchestrator.AskRequest{
 		Question:   q1,
 		AnalyzeNow: true,
@@ -106,12 +106,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "FAIL Ask 1: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("      Respuesta 1 (%d ms, modelo=%s):\n      %s\n",
+	fmt.Printf("      Answer 1 (%d ms, model=%s):\n      %s\n",
 		res1.ModelRun.DurationMs, res1.ModelRun.Model, res1.AssistantMessage.Content)
 
-	// 5. Pregunta de seguimiento verificando memoria de sesión + observaciones de percepción ligera
-	q2 := "Teniendo en cuenta mi objetivo y tu respuesta anterior, ¿qué paso debo confirmar antes de presionar el módulo?"
-	fmt.Printf("[5/7] Pregunta 2 (seguimiento con memoria): %s\n", q2)
+	// 5. Follow-up question checking session memory and lightweight observations
+	q2 := "Given my goal and your previous answer, which step should I confirm before pressing the module?"
+	fmt.Printf("[5/7] Question 2 (follow-up with memory): %s\n", q2)
 	res2, err := orch.Ask(ctx, sessID, orchestrator.AskRequest{
 		Question: q2,
 	})
@@ -119,30 +119,30 @@ func main() {
 		fmt.Fprintf(os.Stderr, "FAIL Ask 2: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("      Respuesta 2 (%d ms):\n      %s\n",
+	fmt.Printf("      Answer 2 (%d ms):\n      %s\n",
 		res2.ModelRun.DurationMs, res2.AssistantMessage.Content)
 
-	// 6. Confirmación humana de paso
+	// 6. Human step confirmation
 	stepID := detail.Steps[0].ID
 	confirmedStep, err := orch.ConfirmStep(sessID, stepID, session.StepConfirmed)
 	if err != nil || !confirmedStep.ConfirmedByUser {
 		fmt.Fprintf(os.Stderr, "FAIL ConfirmStep: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("[6/7] Paso confirmado por usuario: %q (status=%s)\n", confirmedStep.Title, confirmedStep.Status)
+	fmt.Printf("[6/7] Step confirmed by user: %q (status=%s)\n", confirmedStep.Title, confirmedStep.Status)
 
-	// 7. Pausar observación y comprobar bloqueo de frames
+	// 7. Pause observation and verify frame rejection
 	paused := session.ModePaused
 	if _, err := orch.UpdateSession(sessID, nil, &paused, nil); err != nil {
 		fmt.Fprintf(os.Stderr, "FAIL UpdateSession(paused): %v\n", err)
 		os.Exit(1)
 	}
 	if _, _, err := orch.IngestFrame(ctx, sessID, jpegBytes, time.Now().UTC()); err != policy.ErrSessionPaused {
-		fmt.Fprintf(os.Stderr, "FAIL: se esperaba ErrSessionPaused y se obtuvo: %v\n", err)
+		fmt.Fprintf(os.Stderr, "FAIL: expected ErrSessionPaused but got: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println("[7/7] Pausa verificada: nuevos cuadros bloqueados correctamente en modo 'paused'.")
+	fmt.Println("[7/7] Pause verified: new frames correctly rejected in paused mode.")
 	fmt.Println("====================================================")
-	fmt.Println(" RESULTADO: SMOKE TEST HITO 1 + HITO 2 EXITOSO (PASS)")
+	fmt.Println(" RESULT: MILESTONE 1 + MILESTONE 2 SMOKE TEST PASSED")
 	fmt.Println("====================================================")
 }

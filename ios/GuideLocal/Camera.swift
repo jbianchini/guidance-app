@@ -105,8 +105,8 @@ enum CameraError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .permission: "Permití el acceso a la cámara en Ajustes."
-        case .unavailable: "La cámara no pudo entregar una captura."
+        case .permission: "Allow camera access in Settings."
+        case .unavailable: "The camera could not provide a frame."
         }
     }
 }

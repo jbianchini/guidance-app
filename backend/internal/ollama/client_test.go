@@ -16,16 +16,16 @@ func TestMockClientAndOperationalPrompt(t *testing.T) {
 	}
 
 	q := VisualQuery{
-		SessionGoal:   "Quiero instalar una RAM DDR4",
-		CurrentSteps:  []string{"[pending] Identificar ranuras DIMM A2 y B2"},
-		RecentHistory: []string{"user: Hola, estoy frente a la placa"},
-		Question:      "¿Qué ves en la placa?",
+		SessionGoal:   "I want to install DDR4 RAM",
+		CurrentSteps:  []string{"[pending] Identify DIMM slots A2 and B2"},
+		RecentHistory: []string{"user: Hello, I am in front of the board"},
+		Question:      "What do you see on the board?",
 		ImageJPEG:     []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0xFF, 0xD9},
 		Reason:        "user_question",
 	}
 
 	prompt := BuildUserPrompt(q)
-	if !strings.Contains(prompt, "Quiero instalar una RAM DDR4") || !strings.Contains(prompt, "¿Qué ves en la placa?") {
+	if !strings.Contains(prompt, "I want to install DDR4 RAM") || !strings.Contains(prompt, "What do you see on the board?") {
 		t.Fatalf("operational prompt missing goal or question: %s", prompt)
 	}
 
@@ -33,15 +33,15 @@ func TestMockClientAndOperationalPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mock analyze failed: %v", err)
 	}
-	if !strings.Contains(resp.Answer, "Quiero instalar una RAM DDR4") || resp.SuggestedStep == "" {
+	if !strings.Contains(resp.Answer, "I want to install DDR4 RAM") || resp.SuggestedStep == "" {
 		t.Fatalf("unexpected mock response: %+v", resp)
 	}
 }
 
 func TestParseModelOutputExtractsSuggestedStepAndUncertainty(t *testing.T) {
-	raw := "Los conectores se ven muy pequeños.\nTe pido un acercamiento o otra toma.\nPASO_SUGERIDO: Tomar foto de cerca del conector ATX"
+	raw := "The connectors look very small.\nPlease show a closer view or another shot.\nPASO_SUGERIDO: Take a close-up photo of the ATX connector"
 	ans, step, uncertain := parseModelOutput(raw)
-	if step != "Tomar foto de cerca del conector ATX" {
+	if step != "Take a close-up photo of the ATX connector" {
 		t.Fatalf("expected suggested step, got %q", step)
 	}
 	if !uncertain {
@@ -49,5 +49,13 @@ func TestParseModelOutputExtractsSuggestedStepAndUncertainty(t *testing.T) {
 	}
 	if strings.Contains(ans, "PASO_SUGERIDO") {
 		t.Fatalf("expected PASO_SUGERIDO line stripped from clean answer: %q", ans)
+	}
+}
+
+// Spanish content is intentional: replies and old model markers remain compatible.
+func TestLegacySpanishOutputRemainsSupported(t *testing.T) {
+	answer, step, uncertain := parseModelOutput("No se distingue el conector.\nPASO_SUGERIDO: Acercar la cámara")
+	if answer != "No se distingue el conector." || step != "Acercar la cámara" || !uncertain {
+		t.Fatalf("legacy Spanish output changed: answer=%q step=%q uncertain=%v", answer, step, uncertain)
 	}
 }

@@ -1,63 +1,64 @@
-# GuideLocal — Especificación de producto y técnica
+# GuideLocal — Product and technical specification
 
-**Vigente al 17 de noviembre de 2026.** El cliente principal es la app nativa para iPhone. GuideLocal ayuda a realizar una tarea con indicaciones breves en el chat y, cuando el usuario activa la cámara, con evidencia de lo que está pasando. El despliegue, las mediciones y el plan de retoma están en [STATUS.md](STATUS.md).
+**Product baseline: November 17, 2026.** The primary client is the native iPhone app. GuideLocal helps users complete tasks through short chat instructions and, when the camera is enabled, evidence of what is happening. See [STATUS.md](STATUS.md) for deployment, measurements, and handoff details.
 
-## 1. Experiencia en iPhone
+## 1. iPhone experience
 
-- El chat es la interfaz principal. El usuario escribe o dicta qué necesita y recibe una respuesta breve. Los pasos se indican en el chat.
-- Con la cámara apagada, las preguntas se envían en modo texto. El control de cámara abre o cierra la cámara. El selector de Observación controla los avisos espontáneos. Mientras está activa, una pregunta directa incluye una imagen reciente.
-- El dictado usa reconocimiento de voz en el dispositivo en español rioplatense, cuando está disponible. La app lee las respuestas con la voz de iOS. El usuario puede silenciarla y elegir voz y velocidad. Una respuesta nueva interrumpe la lectura anterior.
-- La vista previa aprovecha el espacio disponible y deja accesible el chat. El usuario puede marcar un objeto con el recuadro central. El indicador muestra búsqueda, detección o pérdida de referencia. «Aprendiendo…» aparece brevemente al incorporar una vista.
+- Chat is the primary interface. Users type or dictate a request and receive a brief answer. Next steps are communicated in the conversation.
+- With the camera off, requests use text-only mode. The camera control opens or closes capture. The planned Observation toggle controls spontaneous notices. With the camera active, a direct question includes a recent image.
+- Dictation uses on-device recognition in Argentine Spanish when available. The app reads answers using iOS voices. Users can mute speech and select a voice and speed. New answers interrupt previous speech.
+- The preview uses available space while keeping chat accessible. Users can mark an object in the central box. An indicator shows searching, detected, or lost reference. “Learning…” appears briefly when a view is added.
 
-## 2. Componentes y despliegue
+## 2. Components and deployment
 
-- **iPhone:** cliente SwiftUI con cámara trasera, captura JPEG, dictado y síntesis de voz. Se compila en la Mac y se instala en el iPhone emparejado mediante Xcode. Ya se verificó una reinstalación por Wi-Fi.
-- **Servidor de pruebas:** PC Windows con RTX 2060 de 12 GB. Ejecuta el backend Go, Perception Python y Ollama. El servicio se inicia mediante una tarea programada. Ollama usa actualmente `gemma4:12b` en este despliegue. El modelo es configurable.
-- **Backend Go:** administra sesiones, mensajes, política de inferencia, seguimiento de referencias y acceso a Ollama. Usa SQLite para el historial y la telemetría y un búfer acotado en RAM para los cuadros.
-- **Perception Python:** servicio interno de análisis visual ligero. Distinguir las señales de cambio y los adaptadores heurísticos de una identificación confirmada por evidencia visual.
-- **Web:** cliente React/Vite disponible para uso local y diagnóstico. Sus paneles y controles de pasos no definen la experiencia del iPhone.
+- **iPhone:** SwiftUI client with rear camera, JPEG capture, dictation, and speech synthesis. Built on a Mac and installed on a paired iPhone through Xcode. Wireless reinstallation has been verified.
+- **Test server:** Windows PC with a 12 GB RTX 2060, running the Go backend, Python Perception, and Ollama. Its deployment used a scheduled startup task and `gemma4:12b`; model selection is configurable. See STATUS for subsequent operational changes.
+- **Go backend:** sessions, messages, inference policy, reference tracking, and Ollama access. SQLite stores history and telemetry; frames use a bounded RAM buffer.
+- **Python Perception:** internal lightweight analysis service. Scene-change signals and heuristic adapters must be distinguished from confirmed visual identification.
+- **Web:** React/Vite client for local use and diagnostics. Its legacy step panels do not define the iPhone experience.
 
-## 3. Conexión y privacidad
+## 3. Connectivity and privacy
 
-- El iPhone accede al backend móvil por HTTPS en la LAN, en el puerto 8443 del despliegue actual. Se vincula con un QR temporal de un solo uso, generado desde `/mobile/setup` en Windows. La app verifica la huella TLS y almacena su credencial en Keychain. El flujo nativo funciona sin agregar una autoridad de certificación al teléfono.
-- Ollama y Perception se consumen desde el backend en loopback. El contenido de las sesiones se procesa localmente. Los cuadros y las referencias quedan en RAM y se pierden al reiniciar el backend. El historial textual queda en SQLite.
-- La app detiene la captura y el dictado al pasar a segundo plano. El texto visible dentro de una imagen se trata como dato. Una imagen ambigua no justifica una afirmación de seguridad o corrección en tareas físicas delicadas.
+- The iPhone uses LAN HTTPS on port 8443 in the reference deployment. Pairing uses a temporary single-use QR generated at `/mobile/setup` on the server. The app validates the TLS fingerprint and stores its credential in Keychain. No system certificate authority installation is required.
+- The backend accesses Ollama and Perception over loopback in that deployment. Session content is processed locally. Frames and references remain in RAM and disappear on backend restart. Text history remains in SQLite.
+- Capture and dictation stop when the app enters the background. Text inside an image is data, not an instruction. Ambiguous images do not justify claims of safety or correctness in sensitive physical tasks.
 
-## 4. Captura, seguimiento y avisos que ya funcionan
+## 4. Existing capture, tracking, and notices
 
-- El iPhone toma una muestra cada 500 ms y conserva una ventana acotada. El envío intenta una actualización por segundo cuando el servidor responde a tiempo. La evaluación automática puede recibir cuatro imágenes ordenadas temporalmente.
-- Si se marcó una referencia, el rastreador busca una coincidencia local entre cuadros, puede aprender hasta tres vistas adicionales y usa esas vistas para recuperar el objeto. La galería pertenece a la sesión y se conserva en RAM. El seguimiento puede fallar al perder continuidad, girar rápido u ocultar el objeto.
-- El backend combina señales de cambio, calidad del cuadro, modo de sesión y límites de inferencia para decidir si consulta al modelo. En el flujo actual, la evaluación proactiva también requiere un objetivo específico o un paso pendiente. Una consulta aceptada devuelve evidencia y aviso en texto o indica silencio.
-- La versión desplegada mantiene el envío de cuadros durante el chat. Queda verificar la continuidad del seguimiento con la cámara real. El objetivo inicial puede quedar mal definido si la primera pregunta visual es «¿Y ahora?».
-- Gemma acertó los tres estados del estuche en una prueba directa con salida estructurada. La app desplegada todavía usa el contrato anterior. La prueba con fotos no cubre el comportamiento continuo ni sus latencias.
+- The iPhone samples every 500 ms into a bounded window. Upload attempts run approximately once per second when server responses allow. Automatic evaluation may receive four temporally ordered images.
+- With a marked reference, the tracker searches for local frame-to-frame matches, learns up to three additional views, and uses them for recovery. The gallery is per session and RAM-only. Tracking can fail after discontinuity, rapid rotation, or occlusion.
+- The backend combines change signals, frame quality, session mode, and inference limits before consulting the model. The published guidance flow requires a specific goal or pending step. An accepted evaluation returns evidence and a notice, or requests silence.
+- The published version continues uploading during chat. Real-camera tracking continuity still needs validation. An initial question such as “What now?” can produce an underspecified goal.
+- Gemma correctly classified three earbud-case states in a direct structured-output test. The deployed app still used the earlier contract. Photo tests do not cover continuous behavior or sequence latency.
 
-## 5. Observación continua en iPhone
+## 5. Continuous Observation on iPhone
 
-> Incremento en desarrollo. Los cambios de implementación permanecen locales y no forman parte del commit de preparación pública. La aceptación con cámara real está pendiente.
+> Increment under development. Implementation changes remain local and are not included in the public-preparation or translation commits. Real-camera acceptance is pending.
 
-Observación es un modo seleccionable del iPhone, con un interruptor separado del control de cámara. Requiere la cámara activa y funciona con el chat vacío. Al apagar Observación se dejan de emitir avisos y la cámara queda disponible para el chat. Apagar la cámara detiene Observación.
+Observation is a selectable iPhone mode with a toggle separate from the camera control. It requires an active camera and works with empty chat. Turning Observation off stops spontaneous notices while leaving the camera available for chat. Turning the camera off also stops Observation.
 
-- El modo describe lo que ve sin usar el objetivo, los pasos o las preguntas del chat. Comenta la primera escena clara si hay algo relevante, y después habla solo cuando detecta un cambio interesante y visible en el objeto o la acción.
-- Cada aviso es una frase breve respaldada por evidencia visible. Cambiar solo el ángulo, encuadre o luz mantiene el silencio, aunque la imagen cambie mucho. Si hay oclusión, desenfoque o duda sobre el estado, espera una toma clara.
-- La captura y el seguimiento continúan mientras el modelo responde. El backend usa cuadros recientes y limita las inferencias simultáneas por sesión.
-- Mostrar un contador de vistas aprendidas que siga visible después de «Aprendiendo…». Registrar adquisiciones, pérdidas, reincorporaciones de la referencia y causas de descarte o publicación de avisos, sin guardar imágenes.
+- Describe the scene independently of chat goals, steps, and questions. Comment on the first clear scene when relevant, then speak only for a meaningful, visible change in state or action.
+- Each notice is one short sentence backed by visible evidence. Changes in angle, framing, or lighting alone remain silent. Wait for a clear view during occlusion, blur, or uncertainty.
+- Capture and tracking continue during model responses. The backend uses recent frames and limits concurrent inference per session.
+- Show a persistent learned-view count after the temporary “Learning…” indicator. Log acquisition, loss, recovery, and reasons for suppressing or publishing notices without storing images.
 
-## 6. Interfaces y observabilidad
+## 6. Interfaces and observability
 
-- La API Go permite consultar salud (`GET /api/health`), listar y crear sesiones (`/api/sessions`), consultar y actualizar una sesión, enviar cuadros (`/frames`) y hacer preguntas (`/ask`). Los endpoints de pasos y WebSocket siguen disponibles para los clientes que los usan.
-- Para cuadros asistidos, el envío puede incluir los JPEG anteriores y una referencia. La respuesta incluye `reference_visible` y `learned_new_view` cuando se suministra una referencia.
-- El detalle de sesión registra las consultas al modelo, duración y resultado. Los eventos estructurados de referencia informan de visibilidad y vistas aprendidas. En el despliegue actual esos eventos no están disponibles como historial recuperable por sesión.
-- Para evaluar el modo continuo, medir por separado la cadencia de cuadros, el tiempo de inferencia, las pérdidas de seguimiento, los falsos avisos, los cambios omitidos y las repeticiones. Las consultas aisladas con una foto no representan el tiempo de respuesta de una secuencia.
+- The Go API exposes health (`GET /api/health`), session creation/listing (`/api/sessions`), session detail/update, frame upload (`/frames`), and questions (`/ask`). Step endpoints and WebSocket remain for clients that use them.
+- Assisted uploads may include earlier JPEGs and a reference. Responses include `reference_visible` and `learned_new_view` when a reference is supplied.
+- Session details record model requests, duration, and outcome. Structured reference events report visibility and learned views. In the recorded deployment, these events were not available as retrievable per-session history.
+- Measure frame cadence, inference time, tracking loss, false notices, missed changes, and repetition separately. Single-photo queries do not represent sequence response time.
+- Repository prose and interface labels use English. Existing Spanish speech behavior is retained. Legacy model markers (`EVIDENCIA`, `AVISO`, `SIN_AVISO`, `PASO_SUGERIDO`) and persisted session labels remain compatible; changing them requires a migration.
 
-## 7. Aceptación para el siguiente incremento
+## 7. Acceptance for the next increment
 
-1. Encender la cámara y activar Observación con el chat vacío. Mostrar una caja cerrada y esperar «Veo una caja cerrada». Girarla y cubrir la tapa sin abrirla. Esperar silencio. Abrirla y mostrar el interior. Esperar «Ahora está abierta» una sola vez.
-2. En una sesión de Observación nueva, mostrar un mate y cambiar de ángulo. Tras la descripción inicial, esperar silencio durante el giro. Verter agua con el chorro entrando visiblemente en el mate. Esperar un aviso breve por ese cambio.
-3. Enviar una pregunta durante Observación y comprobar que siguen llegando cuadros. Desactivar el modo mientras hay una evaluación pendiente y verificar que no se muestra ni se lee su resultado. La cámara sigue activa para el chat.
-4. Registrar resultados y latencias en [STATUS.md](STATUS.md) con el iPhone y el servidor de pruebas.
+1. Turn the camera and Observation on with empty chat. Show a closed case and expect one initial description. Rotate it and cover its lid without opening it: expect silence. Open it with the interior visible: expect one opening notice.
+2. Start a new Observation session with a mate cup. After the initial description, change angles: expect silence. Pour water with the stream visibly entering the cup: expect one brief notice.
+3. Ask a question during Observation and verify continuing frame uploads. Disable the mode during a pending evaluation and verify its result is neither displayed nor spoken. The camera remains available for chat.
+4. Record outcomes and latency in [STATUS.md](STATUS.md) using the real iPhone and test server.
 
-## 8. Documentación relacionada
+## 8. Related documentation
 
-- [Estado y retoma](STATUS.md)
-- [Instalación y firma en iPhone](ios/README.md)
-- [Propuesta original de noviembre de 2026](docs/SPEC.md)
+- [Status and handoff](STATUS.md)
+- [iPhone installation and signing](ios/README.md)
+- [Original November 2026 proposal](docs/SPEC.md)

@@ -1,14 +1,14 @@
-# GuideLocal para iPhone
+# GuideLocal for iPhone
 
-Cliente SwiftUI para iOS 17 o posterior. Incluye chat con y sin cámara, dictado cuando iOS permite reconocimiento local, voces en español, silencio y velocidad de lectura. La observación y el seguimiento visual son experimentales; ver [spec](../SPEC.md) y [estado](../STATUS.md).
+SwiftUI client targeting iOS 17 or later. Includes chat with or without a camera, dictation when iOS supports on-device recognition, Spanish voices, mute, and speech speed. Observation and visual tracking are experimental; see the [specification](../SPEC.md) and [status](../STATUS.md).
 
-## Compilar
+## Build
 
-1. En una Mac, instalar Xcode, sus componentes para iOS y XcodeGen. Completar la configuración inicial de Xcode.
-2. Desde `ios/`, ejecutar `xcodegen generate` y abrir `GuideLocal.xcodeproj`.
-3. Para un dispositivo real, configurar el equipo de firma y un identificador de bundle disponible en Signing & Capabilities. Elegir el iPhone y ejecutar. La firma y el emparejamiento son personales y no se incluyen en el repo.
+1. On a Mac, install Xcode, its iOS components, and XcodeGen. Complete Xcode's initial setup.
+2. From `ios/`, run `xcodegen generate` and open `GuideLocal.xcodeproj`.
+3. For a real device, configure your signing team and an available bundle identifier in Signing & Capabilities. Select the iPhone and run. Personal signing and pairing data are not included in this repository.
 
-Para verificar la compilación sin firma:
+To verify a simulator build without signing:
 
 ```sh
 xcodegen generate
@@ -17,19 +17,19 @@ xcodebuild -project GuideLocal.xcodeproj -scheme GuideLocal \
   -derivedDataPath /tmp/guidelocal-build CODE_SIGNING_ALLOWED=NO build
 ```
 
-El simulador sirve para compilar y revisar UI; la cámara, el dictado y el seguimiento necesitan aceptación en un dispositivo real.
+The simulator is useful for builds and UI review. Camera, dictation, and tracking acceptance require a real device.
 
-## Conectar el backend en la LAN
+## Connect the LAN backend
 
-En el `.env` leído por el backend, agregar las variables siguientes. Reemplazar `IP_LAN_DE_LA_PC` por la dirección real del servidor antes de iniciar:
+Add the following to the `.env` read by the backend. Replace `PC_LAN_IP` with the server's actual address before starting:
 
 ```dotenv
-GUIDELOCAL_MOBILE_LISTEN=IP_LAN_DE_LA_PC:8443
-GUIDELOCAL_MOBILE_ORIGIN=https://IP_LAN_DE_LA_PC:8443
+GUIDELOCAL_MOBILE_LISTEN=PC_LAN_IP:8443
+GUIDELOCAL_MOBILE_ORIGIN=https://PC_LAN_IP:8443
 ```
 
-Mantener `BACKEND_HOST=127.0.0.1`. Permitir TCP 8443 en el firewall solo para la subred privada de confianza. Iniciar Perception, Ollama y el backend como explica el [README](../README.md).
+Keep `BACKEND_HOST=127.0.0.1`. Allow TCP 8443 through the firewall only for your trusted private subnet. Start Perception, Ollama, and the backend as described in the [README](../README.md).
 
-En el navegador del servidor abrir <http://127.0.0.1:8080/mobile/setup>, generar el QR temporal y escanearlo desde la app. El QR contiene material de vinculación: no publicarlo ni incluirlo en reportes. El backend conserva su identidad en el directorio de datos; la app verifica la huella TLS y guarda su credencial en Keychain.
+In a browser on the server, open <http://127.0.0.1:8080/mobile/setup>, generate the temporary QR, and scan it in the app. The QR contains pairing material: never publish it or include it in reports. The backend retains its identity in the data directory; the app checks the TLS fingerprint and stores its credential in Keychain.
 
-Si cambia la IP, actualizar el origen y volver a vincular. El backend debe estar encendido y accesible desde el teléfono. El proyecto no instala automáticamente servicios ni tareas de inicio en Windows.
+If the IP changes, update the origin and pair again. The backend must be running and reachable from the phone. The project does not automatically install Windows services or startup tasks.

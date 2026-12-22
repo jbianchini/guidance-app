@@ -108,13 +108,13 @@ func (c *Client) CheckHealth(ctx context.Context) HealthResponse {
 	if err != nil {
 		res.Status = "local_fallback_hito2"
 		res.Milestone = "hito_2_active"
-		res.Error = fmt.Sprintf("Worker Python no disponible en %s (usando adaptador local Hito 2)", c.baseURL)
+		res.Error = fmt.Sprintf("Python worker unavailable at %s (using the local Milestone 2 adapter)", c.baseURL)
 		return res
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		res.Error = fmt.Sprintf("Worker Python respondió HTTP %d", resp.StatusCode)
+		res.Error = fmt.Sprintf("Python worker returned HTTP %d", resp.StatusCode)
 		return res
 	}
 

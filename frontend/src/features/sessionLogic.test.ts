@@ -20,7 +20,7 @@ test('canSendFrames blocks frame transmission when session is paused', () => {
   assert.equal(canSendFrames('on_demand'), true);
   assert.equal(canSendFrames('assisted'), true);
   assert.equal(canSendFrames('paused'), false);
-  assert.equal(formatModeLabel('paused'), 'Observación pausada');
+  assert.equal(formatModeLabel('paused'), 'Observation paused');
 });
 
 test('countConfirmedSteps only counts human-confirmed steps', () => {
@@ -29,7 +29,7 @@ test('countConfirmedSteps only counts human-confirmed steps', () => {
       id: '1',
       session_id: 's1',
       step_order: 1,
-      title: 'Paso 1',
+      title: 'Step 1',
       status: 'confirmed',
       source: 'user',
       confirmed_by_user: true,
@@ -39,7 +39,7 @@ test('countConfirmedSteps only counts human-confirmed steps', () => {
       id: '2',
       session_id: 's1',
       step_order: 2,
-      title: 'Paso 2 sugerido por IA',
+      title: 'AI-suggested step 2',
       status: 'pending',
       source: 'assistant',
       confirmed_by_user: false,

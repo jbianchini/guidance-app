@@ -29,13 +29,13 @@ export const StepsPanel: React.FC<StepsPanelProps> = ({
   return (
     <section className="panel steps-panel">
       <div className="panel-header">
-        <h2>Pasos de la Tarea</h2>
+        <h2>Task steps</h2>
         <span className="step-counter">
-          {confirmed}/{total} confirmados por vos
+          {confirmed}/{total} confirmed by you
         </span>
       </div>
       <p className="safety-note">
-        🔒 <em>Ningún paso se marca como completado sin tu confirmación explícita.</em>
+        🔒 <em>No step is marked complete without your explicit confirmation.</em>
       </p>
 
       <ul className="steps-list">
@@ -54,7 +54,7 @@ export const StepsPanel: React.FC<StepsPanelProps> = ({
                   disabled={disabled}
                   onClick={() => onConfirmStep(st.id, 'in_progress')}
                 >
-                  ▶ En curso
+                  ▶ In progress
                 </button>
               )}
               {st.status !== 'confirmed' ? (
@@ -64,10 +64,10 @@ export const StepsPanel: React.FC<StepsPanelProps> = ({
                   disabled={disabled}
                   onClick={() => onConfirmStep(st.id, 'confirmed')}
                 >
-                  ✓ Confirmar
+                  ✓ Confirm
                 </button>
               ) : (
-                <span className="confirmed-label">✓ Confirmado</span>
+                <span className="confirmed-label">✓ Confirmed</span>
               )}
             </div>
           </li>
@@ -79,11 +79,11 @@ export const StepsPanel: React.FC<StepsPanelProps> = ({
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          placeholder="Agregar paso manual..."
+          placeholder="Add a manual step..."
           disabled={disabled}
         />
         <button type="submit" className="btn btn-secondary" disabled={disabled || !newTitle.trim()}>
-          + Paso
+          + Step
         </button>
       </form>
     </section>

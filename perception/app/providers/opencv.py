@@ -1,4 +1,4 @@
-"""OpenCV scene change and image quality provider (Hito 2)."""
+"""OpenCV scene change and image quality provider (Milestone 2)."""
 
 import hashlib
 import zlib
@@ -87,7 +87,7 @@ class OpenCVProvider:
             "stage": "hito_2_active",
             "backend": "opencv_cv2" if HAS_CV2 else "python_perceptual_fallback",
             "change_threshold": self.change_threshold,
-            "description": "Detección de variaciones entre cuadros, deduplicación y calidad de imagen (CPU)",
+            "description": "Frame changes, deduplication, and image quality (CPU)",
         }
 
     def reset_session(self, session_id: str) -> None:

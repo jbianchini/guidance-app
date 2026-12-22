@@ -160,7 +160,7 @@ func (b *FrameRingBuffer) Clear(sessionID string) {
 	delete(b.sessions, sessionID)
 }
 
-// RecordStaticSkip increments the counter of static/duplicate frames filtered out in Hito 2.
+// RecordStaticSkip increments the counter of static/duplicate frames filtered out in Milestone 2.
 func (b *FrameRingBuffer) RecordStaticSkip(sessionID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -173,7 +173,7 @@ func (b *FrameRingBuffer) RecordStaticSkip(sessionID string) {
 	ring.staticFramesSkipped++
 }
 
-// RecordSceneChange increments the counter of scene changes detected for a session in Hito 2.
+// RecordSceneChange increments the counter of scene changes detected for a session in Milestone 2.
 func (b *FrameRingBuffer) RecordSceneChange(sessionID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

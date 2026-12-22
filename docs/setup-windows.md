@@ -1,8 +1,8 @@
-# Arranque en Windows
+# Windows startup
 
-Ver los requisitos actuales en el [README](../README.md): Go según `backend/go.mod`, Python, Node.js y Ollama con un modelo de visión descargado. SQLite no requiere un compilador C. Una GPU compatible mejora la inferencia; no se requiere Docker ni WSL.
+See the [README](../README.md) for current requirements: Go as specified by `backend/go.mod`, Python, Node.js, and Ollama with a downloaded vision model. SQLite needs no C compiler. A compatible GPU improves inference; Docker and WSL are not required.
 
-Desde PowerShell en la raíz del clon:
+From PowerShell at the repository root:
 
 ```powershell
 Copy-Item .env.example .env
@@ -13,10 +13,10 @@ ollama pull qwen3-vl:4b
 .\scripts\dev.ps1
 ```
 
-Omitir la copia si ya existe una configuración propia. Con Ollama ejecutándose, abrir <http://127.0.0.1:8080>. Verificar <http://127.0.0.1:8080/api/health> para diagnosticar el modelo y Perception. El script de desarrollo necesita los puertos 8080 y 8001 libres: cerrar la instancia anterior antes de reiniciarlo.
+Skip the copy if you already have personal configuration. With Ollama running, open <http://127.0.0.1:8080>. Check <http://127.0.0.1:8080/api/health> for model and Perception diagnostics. The development script needs ports 8080 and 8001 free: close the previous instance before restarting.
 
-Para usar otro modelo visual, descargarlo con Ollama y editar `OLLAMA_MODEL` en `.env`; reiniciar el backend. El modelo debe admitir imágenes y caber en la memoria disponible.
+To use another vision model, download it through Ollama, edit `OLLAMA_MODEL` in `.env`, and restart the backend. The model must accept images and fit available memory.
 
-El acceso desde iPhone usa el gateway HTTPS optativo: [configuración móvil](../ios/README.md). No cambiar el listener de la API local a todas las interfaces para habilitar el teléfono.
+iPhone access uses the optional HTTPS gateway: [mobile setup](../ios/README.md). Do not bind the local API to all interfaces to enable phone access.
 
-Los scripts incluidos son de desarrollo; no crean servicios ni tareas programadas. El inicio automático y la administración remota dependen del despliegue de cada usuario.
+The included scripts are for development; they do not create services or scheduled tasks. Automatic startup and remote administration depend on each user's deployment.
